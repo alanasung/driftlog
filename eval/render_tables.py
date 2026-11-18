@@ -127,10 +127,10 @@ def first_design_section(path: Path) -> str:
     return (
         "### Superseded first design\n\n"
         "The first detector estimated its noise scale separately in each run's 12 h training "
-        f"window. Its calibrated CUSUM threshold was h = "
-        f"{drift['thresholds']['alpha_0.05']['cusum']:.1f}, a sign that the scale was badly "
-        "underestimated, so the scale was changed to a value pooled over calibration runs and "
-        "all test seeds were replaced. The first design's results, from "
+        f"window and calibrated to h = {drift['thresholds']['alpha_0.05']['cusum']:.1f}. Suspecting "
+        "an underestimated scale, I replaced it with the pooled scale above and replaced all "
+        "test seeds. That did not bring h down, so the suspicion was wrong or incomplete. "
+        "The first design's results, from "
         f"{next(iter(drift['cases'].values()))['alpha_0.05']['cusum']['runs']} runs per fault:"
         "\n\n" + detection_table(drift, "alpha_0.05")
     )
@@ -153,7 +153,9 @@ def render(results: dict[str, Any], first_design: Path | None = None) -> str:
         "### Drift detector false alarms\n\n"
         f"The noise scale ({drift['pooled_scale_k'] * 1e3:.2f} mK) came from "
         f"{drift['scale_runs']} drift-free {drift['run_hours']:.0f} h runs and thresholds from "
-        f"{drift['calibration_runs']} more. Rates below are from separate test seeds.\n\n"
+        f"{drift['calibration_runs']} more. Rates below are from separate test seeds. In a "
+        "drift-free run the residual's longest same-sided excursion beyond the CUSUM reference "
+        f"value has a median length of {drift['median_longest_null_excursion_h']:.1f} h.\n\n"
         + false_alarm_table(drift),
         "### Drift detection\n\n"
         f"Each cell covers {next(iter(drift['cases'].values()))['alpha_0.05']['cusum']['runs']} "

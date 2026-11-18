@@ -26,10 +26,10 @@ from stats import quantile, wilson_interval
 
 RUN_HOURS = 72.0
 ONSET_RANGE_H = (24.0, 36.0)
-SCALE_RUNS = 200
-CALIBRATION_RUNS = 400
-NULL_TEST_RUNS = 500
-RUNS_PER_CASE = 120
+SCALE_RUNS = 150
+CALIBRATION_RUNS = 300
+NULL_TEST_RUNS = 400
+RUNS_PER_CASE = 100
 ALPHAS = (0.05, 0.01)
 LINE = LineConfig(bit_error_rate=1e-5, dropout_rate_per_byte=2e-5, dropout_mean_bytes=1200.0)
 DETECTORS = ("cusum", "block_threshold", "raw_threshold")
@@ -105,6 +105,18 @@ def scale_run(seed: int) -> list[float]:
     trainer = BlockTrainer(BlockConfig(), fixed_scale_k=1.0)
     blocks = (trainer.update(t, r) for t, r in zip(times, residuals, strict=True))
     return [block[1] for block in blocks if block is not None]
+
+
+def longest_excursion_hours(deviations: list[float], limit_k: float) -> float:
+    """Longest same-sided stretch beyond `limit_k`, which is what a CUSUM accumulates."""
+    longest = current = 0
+    side = 0
+    for deviation in deviations:
+        now = 0 if abs(deviation) <= limit_k else (1 if deviation > 0 else -1)
+        current = current + 1 if now != 0 and now == side else int(now != 0)
+        side = now
+        longest = max(longest, current)
+    return longest * BlockConfig().block_s / 3600.0
 
 
 def calibration_run(job: tuple[int, float]) -> dict[str, float]:
@@ -185,8 +197,9 @@ def _summarize_case(runs: list[dict[str, Any]], alpha_key: str, name: str) -> di
 
 
 def run_drift_study(parallel_map: Callable[..., list[Any]]) -> dict[str, Any]:
-    deviations = [d for run in parallel_map(scale_run, list(range(SCALE_RUNS))) for d in run]
-    scale_k = float(np.sqrt(np.mean(np.square(deviations))))
+    scale_series = parallel_map(scale_run, list(range(SCALE_RUNS)))
+    scale_k = float(np.sqrt(np.mean(np.square([d for run in scale_series for d in run]))))
+    excursions = [longest_excursion_hours(run, 0.5 * scale_k) for run in scale_series]
 
     peaks = parallel_map(calibration_run, [(seed, scale_k) for seed in range(CALIBRATION_RUNS)])
     thresholds = {
@@ -228,6 +241,7 @@ def run_drift_study(parallel_map: Callable[..., list[Any]]) -> dict[str, Any]:
         },
         "scale_runs": SCALE_RUNS,
         "pooled_scale_k": scale_k,
+        "median_longest_null_excursion_h": quantile(excursions, 0.5),
         "calibration_runs": CALIBRATION_RUNS,
         "thresholds": thresholds,
         "null_test": null_summary,

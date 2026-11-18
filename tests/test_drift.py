@@ -88,6 +88,16 @@ def test_alarm_is_returned_exactly_once() -> None:
     assert len(alarms) == 1
 
 
+def test_fixed_scale_replaces_the_per_run_estimate() -> None:
+    series = noise(40.0, 1e-3, seed=17)
+    series[20 * HOUR_SCANS:] += 0.01
+    narrow = BlockThresholdDetector(threshold=math.inf, fixed_scale_k=1e-3)
+    wide = BlockThresholdDetector(threshold=math.inf, fixed_scale_k=1e-2)
+    replay(narrow, series)
+    replay(wide, series)
+    assert narrow.max_statistic == pytest.approx(10.0 * wide.max_statistic)
+
+
 def test_nothing_fires_during_training() -> None:
     series = noise(11.0, 1e-3, seed=15)
     series[HOUR_SCANS:] += 10.0
