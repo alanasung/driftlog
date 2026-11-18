@@ -129,7 +129,8 @@ def first_design_section(path: Path) -> str:
         "The first detector estimated its noise scale separately in each run's 12 h training "
         f"window and calibrated to h = {drift['thresholds']['alpha_0.05']['cusum']:.1f}. "
         "Suspecting an underestimated scale, I replaced it with the pooled scale above "
-        "and replaced all test seeds. That did not bring h down, so the suspicion was wrong or incomplete. "
+        "and replaced all test seeds. That did not bring h down, so the suspicion was "
+        "wrong or incomplete. "
         "The first design's results, from "
         f"{next(iter(drift['cases'].values()))['alpha_0.05']['cusum']['runs']} runs per fault:"
         "\n\n" + detection_table(drift, "alpha_0.05")
