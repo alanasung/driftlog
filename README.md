@@ -42,7 +42,7 @@ make demo   # live terminal readout of a simulated run with injected drift
 make eval   # all studies; rewrites results/results.json and the tables below
 ```
 
-`make eval` took 636 s on the machine named in the results.
+`make eval` took 636 s for the committed results and 278 s when repeated from a clean clone on the same machine. The repeat reproduced the link and drift results exactly; only timings differ.
 
 To read a real serial device: `PYTHONPATH=host .venv/bin/python -m driftlog monitor --device PATH`. This path has only been tested against a pty.
 
