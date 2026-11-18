@@ -1,0 +1,11 @@
+.venv/
+build/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.DS_Store
