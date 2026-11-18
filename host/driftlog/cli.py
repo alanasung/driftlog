@@ -26,6 +26,7 @@ from driftlog.store import SampleStore
 
 RESULTS_PATH = REPO_ROOT / "results" / "results.json"
 FALLBACK_CUSUM_H = 8.0
+FALLBACK_SCALE_K = 2.5e-3
 _TREND_DECIMATION = 36
 _BAUD_CONSTANTS = {
     9600: termios.B9600,
@@ -35,13 +36,13 @@ _BAUD_CONSTANTS = {
 }
 
 
-def default_cusum_threshold() -> float:
-    """Uses the threshold calibrated by `make eval` when results are present."""
+def calibrated_cusum() -> tuple[float, float]:
+    """Returns (h, scale in kelvin) from `make eval`, or fallbacks if it has not been run."""
     try:
-        results = json.loads(RESULTS_PATH.read_text())
-        return float(results["drift"]["calibration"]["cusum"])
+        drift = json.loads(RESULTS_PATH.read_text())["drift"]
+        return float(drift["thresholds"]["alpha_0.05"]["cusum"]), float(drift["pooled_scale_k"])
     except (OSError, KeyError, ValueError):
-        return FALLBACK_CUSUM_H
+        return FALLBACK_CUSUM_H, FALLBACK_SCALE_K
 
 
 class PanelWriter:
@@ -83,7 +84,7 @@ def run_demo(args: argparse.Namespace) -> int:
     args.db.parent.mkdir(parents=True, exist_ok=True)
     args.db.unlink(missing_ok=True)
     store = SampleStore(args.db)
-    detector = CusumDetector(threshold=args.cusum_h)
+    detector = CusumDetector(threshold=args.cusum_h, fixed_scale_k=calibrated_cusum()[1])
     monitor = Monitor([CallendarVanDusen(), CallendarVanDusen()], detector, store)
     panel = PanelWriter(detector, monitor, snapshot_scans=max(1, scenario.scans // 6))
 
@@ -125,7 +126,7 @@ def open_serial(path: str, baud: int) -> int:
 
 def run_monitor(args: argparse.Namespace) -> int:
     store = SampleStore(args.db)
-    detector = CusumDetector(threshold=args.cusum_h)
+    detector = CusumDetector(threshold=args.cusum_h, fixed_scale_k=calibrated_cusum()[1])
     monitor = Monitor([CallendarVanDusen(), CallendarVanDusen()], detector, store)
     panel = PanelWriter(detector, monitor, snapshot_scans=360)
     fd = open_serial(args.device, args.baud)
@@ -152,14 +153,14 @@ def build_parser() -> argparse.ArgumentParser:
     demo.add_argument("--ber", type=float, default=1e-5)
     demo.add_argument("--seed", type=int, default=1)
     demo.add_argument("--scans-per-second", type=float, default=1500.0)
-    demo.add_argument("--cusum-h", type=float, default=default_cusum_threshold())
+    demo.add_argument("--cusum-h", type=float, default=calibrated_cusum()[0])
     demo.add_argument("--db", type=Path, default=REPO_ROOT / "build" / "demo.sqlite")
     demo.set_defaults(handler=run_demo)
 
     monitor = commands.add_parser("monitor", help="read telemetry from a serial device")
     monitor.add_argument("--device", required=True)
     monitor.add_argument("--baud", type=int, choices=sorted(_BAUD_CONSTANTS), default=115200)
-    monitor.add_argument("--cusum-h", type=float, default=default_cusum_threshold())
+    monitor.add_argument("--cusum-h", type=float, default=calibrated_cusum()[0])
     monitor.add_argument("--db", type=Path, default=Path("driftlog.sqlite"))
     monitor.set_defaults(handler=run_monitor)
     return parser

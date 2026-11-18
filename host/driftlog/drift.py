@@ -85,10 +85,16 @@ class _BlockAverager:
 
 
 @dataclass(slots=True)
-class _BlockTrainer:
-    """Feeds block means into a baseline during the training window, then passes them on."""
+class BlockTrainer:
+    """Learns the residual offset during training, then standardizes later block means.
+
+    With `fixed_scale_k` set, only the offset is learned per run. Twelve hours cannot reveal a
+    disturbance with a multi-hour correlation time or a daily period, so a per-run scale estimate
+    is unreliable; the fixed scale comes from drift-free calibration runs instead.
+    """
 
     config: BlockConfig
+    fixed_scale_k: float | None = None
     averager: _BlockAverager = field(init=False)
     baseline: Baseline | None = None
     _start_s: float | None = None
@@ -110,7 +116,8 @@ class _BlockTrainer:
             if end_s - self._start_s >= self.config.train_s and len(self._training) >= 8:
                 self.baseline = estimate_baseline(self._training)
             return None
-        return end_s, (mean - self.baseline.mean) / self.baseline.sigma_long_run
+        scale = self.fixed_scale_k or self.baseline.sigma_long_run
+        return end_s, (mean - self.baseline.mean) / scale
 
 
 class CusumDetector:
@@ -121,13 +128,17 @@ class CusumDetector:
     """
 
     def __init__(
-        self, threshold: float, reference_k: float = 0.5, config: BlockConfig | None = None
+        self,
+        threshold: float,
+        reference_k: float = 0.5,
+        config: BlockConfig | None = None,
+        fixed_scale_k: float | None = None,
     ) -> None:
         self.threshold = threshold
         self.reference_k = reference_k
         self.max_statistic = 0.0
         self.alarm: Alarm | None = None
-        self._trainer = _BlockTrainer(config or BlockConfig())
+        self._trainer = BlockTrainer(config or BlockConfig(), fixed_scale_k)
         self._upper = 0.0
         self._lower = 0.0
         self._upper_zero_s = 0.0
@@ -171,11 +182,16 @@ class CusumDetector:
 class BlockThresholdDetector:
     """Fixed threshold on the same standardized block means the CUSUM sees."""
 
-    def __init__(self, threshold: float, config: BlockConfig | None = None) -> None:
+    def __init__(
+        self,
+        threshold: float,
+        config: BlockConfig | None = None,
+        fixed_scale_k: float | None = None,
+    ) -> None:
         self.threshold = threshold
         self.max_statistic = 0.0
         self.alarm: Alarm | None = None
-        self._trainer = _BlockTrainer(config or BlockConfig())
+        self._trainer = BlockTrainer(config or BlockConfig(), fixed_scale_k)
 
     def update(self, t_s: float, residual_k: float) -> Alarm | None:
         standardized = self._trainer.update(t_s, residual_k)

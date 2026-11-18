@@ -58,4 +58,4 @@ def impair(data: bytes, config: LineConfig, rng: np.random.Generator) -> bytes:
         received = np.insert(received, insertions, inserted)
         keep = np.insert(keep, insertions, True)
 
-    return received[keep].tobytes()
+    return bytes(received[keep].tobytes())
