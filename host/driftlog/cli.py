@@ -25,8 +25,7 @@ from driftlog.sim.physics import Scenario, simulate
 from driftlog.store import SampleStore
 
 RESULTS_PATH = REPO_ROOT / "results" / "results.json"
-FALLBACK_CUSUM_H = 8.0
-FALLBACK_SCALE_K = 2.5e-3
+FALLBACK_CUSUM = (8.0, 2.5e-3, 0.0)
 _TREND_DECIMATION = 36
 _BAUD_CONSTANTS = {
     9600: termios.B9600,
@@ -36,13 +35,23 @@ _BAUD_CONSTANTS = {
 }
 
 
-def calibrated_cusum() -> tuple[float, float]:
-    """Returns (h, scale in kelvin) from `make eval`, or fallbacks if it has not been run."""
+def calibrated_cusum() -> tuple[float, float, float]:
+    """Returns (h, innovation scale in kelvin, AR coefficient) from `make eval`, or fallbacks
+    if it has not been run."""
     try:
         drift = json.loads(RESULTS_PATH.read_text())["drift"]
-        return float(drift["thresholds"]["alpha_0.05"]["cusum"]), float(drift["pooled_scale_k"])
+        return (
+            float(drift["thresholds"]["alpha_0.05"]["cusum"]),
+            float(drift["innovation_scale_k"]),
+            float(drift["ar_coefficient"]),
+        )
     except (OSError, KeyError, ValueError):
-        return FALLBACK_CUSUM_H, FALLBACK_SCALE_K
+        return FALLBACK_CUSUM
+
+
+def build_cusum(threshold: float) -> CusumDetector:
+    _, scale_k, phi = calibrated_cusum()
+    return CusumDetector(threshold, fixed_scale_k=scale_k, ar_coefficient=phi)
 
 
 class PanelWriter:
@@ -84,7 +93,7 @@ def run_demo(args: argparse.Namespace) -> int:
     args.db.parent.mkdir(parents=True, exist_ok=True)
     args.db.unlink(missing_ok=True)
     store = SampleStore(args.db)
-    detector = CusumDetector(threshold=args.cusum_h, fixed_scale_k=calibrated_cusum()[1])
+    detector = build_cusum(args.cusum_h)
     monitor = Monitor([CallendarVanDusen(), CallendarVanDusen()], detector, store)
     panel = PanelWriter(detector, monitor, snapshot_scans=max(1, scenario.scans // 6))
 
@@ -126,7 +135,7 @@ def open_serial(path: str, baud: int) -> int:
 
 def run_monitor(args: argparse.Namespace) -> int:
     store = SampleStore(args.db)
-    detector = CusumDetector(threshold=args.cusum_h, fixed_scale_k=calibrated_cusum()[1])
+    detector = build_cusum(args.cusum_h)
     monitor = Monitor([CallendarVanDusen(), CallendarVanDusen()], detector, store)
     panel = PanelWriter(detector, monitor, snapshot_scans=360)
     fd = open_serial(args.device, args.baud)

@@ -150,7 +150,7 @@ def test_online_monitor_alarm_matches_offline_replay() -> None:
     samples = pt100_monitor(detector=online).feed(wire)
     offline = CusumDetector(threshold=8.0)
     for sample in samples:
-        offline.update(sample.frame.t_us / 1e6, sample.residual_k)
+        offline.update(sample.frame.t_us / 1e6, sample.residual_k, sample.temperatures_k[1])
 
     assert online.alarm is not None
     assert online.alarm == offline.alarm

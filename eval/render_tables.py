@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from stats import quantile_exceedance_tail
+
 BEGIN_MARKER = "<!-- results:begin -->"
 END_MARKER = "<!-- results:end -->"
 
@@ -55,7 +57,7 @@ def link_table(link: dict[str, Any]) -> str:
 
 def false_alarm_table(drift: dict[str, Any]) -> str:
     labels = {
-        "cusum": "CUSUM on block means",
+        "cusum": "CUSUM",
         "block_threshold": "Fixed threshold on block means",
         "raw_threshold": "Fixed threshold on raw samples (naive)",
     }
@@ -64,6 +66,9 @@ def false_alarm_table(drift: dict[str, Any]) -> str:
         target = alpha_key.removeprefix("alpha_")
         for name, entry in by_detector.items():
             low, high = entry["false_alarm_rate_ci95"]
+            tail = quantile_exceedance_tail(
+                drift["calibration_runs"], float(target), entry["runs"], entry["false_alarm_runs"]
+            )
             rows.append(
                 [
                     target,
@@ -72,10 +77,18 @@ def false_alarm_table(drift: dict[str, Any]) -> str:
                     f"{entry['false_alarm_runs']} / {entry['runs']}",
                     f"{_percent(entry['false_alarm_rate'], 1)} "
                     f"({_percent(low, 1)} to {_percent(high, 1)})",
+                    f"{tail:.2f}",
                 ]
             )
     return _table(
-        ["Target per run", "Detector", "Calibrated threshold", "False alarms", "Rate (95 % CI)"],
+        [
+            "Target per run",
+            "Detector",
+            "Calibrated threshold",
+            "False alarms",
+            "Rate (95 % CI)",
+            "P(at least this many if calibrated)",
+        ],
         rows,
     )
 
@@ -121,23 +134,64 @@ def throughput_table(throughput: dict[str, Any]) -> str:
     return _table(["Path", "Median frames/s", "Slowest run frames/s", "Median MB/s"], rows)
 
 
-def first_design_section(path: Path) -> str:
-    """Keeps the superseded detector's results visible next to the revised ones."""
-    drift = json.loads(path.read_text())["drift"]
+FIRST_DESIGN = "results_v1_per_run_scale.json"
+SECOND_DESIGN = "results_v2_pooled_scale.json"
+
+
+def _runs_per_fault(drift: dict[str, Any]) -> int:
+    return int(next(iter(drift["cases"].values()))["alpha_0.05"]["cusum"]["runs"])
+
+
+def earlier_designs_section(results_dir: Path) -> str:
+    """Keeps the superseded detectors' results visible next to the current ones."""
+    first = json.loads((results_dir / FIRST_DESIGN).read_text())["drift"]
+    second = json.loads((results_dir / SECOND_DESIGN).read_text())["drift"]
     return (
-        "### Superseded first design\n\n"
-        "The first detector estimated its noise scale separately in each run's 12 h training "
-        f"window and calibrated to h = {drift['thresholds']['alpha_0.05']['cusum']:.1f}. "
-        "Suspecting an underestimated scale, I replaced it with the pooled scale above "
-        "and replaced all test seeds. That did not bring h down, so the suspicion was "
-        "wrong or incomplete. "
-        "The first design's results, from "
-        f"{next(iter(drift['cases'].values()))['alpha_0.05']['cusum']['runs']} runs per fault:"
-        "\n\n" + detection_table(drift, "alpha_0.05")
+        "### Superseded designs\n\n"
+        "**Second design** (`results/" + SECOND_DESIGN + "`). The CUSUM ran directly on block "
+        "means standardized by a scale pooled over "
+        f"{second['scale_runs']} drift-free runs "
+        f"({second['pooled_scale_k'] * 1e3:.2f} mK), with no lag compensation and no "
+        f"prewhitening, and calibrated to h = {second['thresholds']['alpha_0.05']['cusum']:.1f}. "
+        f"Thresholds came from {second['calibration_runs']} calibration runs.\n\n"
+        + false_alarm_table(second)
+        + "\n\nResults from "
+        f"{_runs_per_fault(second)} runs per fault:\n\n"
+        + detection_table(second, "alpha_0.05")
+        + "\n\n**First design** (`results/" + FIRST_DESIGN + "`). The detector estimated its "
+        "noise scale separately in each run's 12 h training window and calibrated to "
+        f"h = {first['thresholds']['alpha_0.05']['cusum']:.1f}. Results from "
+        f"{_runs_per_fault(first)} runs per fault:\n\n"
+        + detection_table(first, "alpha_0.05")
     )
 
 
-def render(results: dict[str, Any], first_design: Path | None = None) -> str:
+def noise_model_text(drift: dict[str, Any]) -> str:
+    independent = drift["independent_input_thresholds"]
+    return (
+        f"All constants come from {drift['scale_runs']} drift-free {drift['run_hours']:.0f} h "
+        "runs and thresholds from "
+        f"{drift['calibration_runs']} more. Rates below are from separate test seeds.\n\n"
+        "- Lag compensation reduced the RMS block-mean deviation from "
+        f"{drift['uncompensated_scale_k'] * 1e3:.2f} mK to {drift['pooled_scale_k'] * 1e3:.2f} mK "
+        "(median learned lag coefficient magnitude "
+        f"{drift['median_abs_lag_coefficient_s']:.1f} s). The block threshold uses the "
+        "compensated scale.\n"
+        f"- The CUSUM's AR(1) coefficient is {drift['ar_coefficient']:.3f} and its innovation "
+        f"scale {drift['innovation_scale_k'] * 1e3:.2f} mK. After prewhitening, its input has "
+        f"autocorrelation {drift['cusum_input_lag1_autocorrelation']:.3f} at lag 1 and "
+        f"{drift['cusum_input_lag10_autocorrelation']:.3f} at lag 10 (1 h).\n"
+        "- The same CUSUM fed independent N(0, 1) input would need "
+        f"h = {independent['alpha_0.05']:.1f} (5 %) and {independent['alpha_0.01']:.1f} (1 %). "
+        "In a drift-free run, the longest same-sided excursion of the CUSUM input beyond k has "
+        f"a median length of {drift['median_longest_null_excursion_h']:.1f} h.\n\n"
+        "The last column is the chance of seeing at least the observed count of false alarms "
+        "when the threshold is a correctly computed quantile of the calibration runs, which "
+        "accounts for both the finite calibration set and the finite test set."
+    )
+
+
+def render(results: dict[str, Any], results_dir: Path | None = None) -> str:
     drift = results["drift"]
     throughput = results["throughput"]
     computed = throughput["computed_not_measured"]
@@ -151,15 +205,10 @@ def render(results: dict[str, Any], first_design: Path | None = None) -> str:
         "(1 - BER)^(8 (L + 1)) for a frame of L wire bytes, an independent check on the "
         "decoder.\n\n"
         + link_table(results["link"]),
-        "### Drift detector false alarms\n\n"
-        f"The noise scale ({drift['pooled_scale_k'] * 1e3:.2f} mK) came from "
-        f"{drift['scale_runs']} drift-free {drift['run_hours']:.0f} h runs and thresholds from "
-        f"{drift['calibration_runs']} more. Rates below are from separate test seeds. In a "
-        "drift-free run the residual's longest same-sided excursion beyond the CUSUM reference "
-        f"value has a median length of {drift['median_longest_null_excursion_h']:.1f} h.\n\n"
+        "### Drift detector false alarms\n\n" + noise_model_text(drift) + "\n\n"
         + false_alarm_table(drift),
         "### Drift detection\n\n"
-        f"Each cell covers {next(iter(drift['cases'].values()))['alpha_0.05']['cusum']['runs']} "
+        f"Each cell covers {_runs_per_fault(drift)} "
         "runs at the 5 % per-run false-alarm calibration. Delay is measured from the true onset. "
         "A miss counts as infinite delay, so \"not reached\" means at most half of the runs "
         "alarmed after onset.\n\n" + detection_table(drift, "alpha_0.05"),
@@ -171,8 +220,8 @@ def render(results: dict[str, Any], first_design: Path | None = None) -> str:
         f"{computed['conversions_per_scan']} conversions takes "
         f"{computed['scan_time_s_at_20_sps_adc']:.1f} s on a 20 samples/s ADC.",
     ]
-    if first_design is not None and first_design.exists():
-        sections.append(first_design_section(first_design))
+    if results_dir is not None:
+        sections.append(earlier_designs_section(results_dir))
     return "\n\n".join(sections)
 
 
@@ -180,8 +229,8 @@ def update_readme(results: dict[str, Any], readme: Path) -> None:
     text = readme.read_text()
     start = text.index(BEGIN_MARKER) + len(BEGIN_MARKER)
     end = text.index(END_MARKER)
-    first_design = readme.parent / "results" / "results_v1_per_run_scale.json"
-    readme.write_text(text[:start] + "\n" + render(results, first_design) + "\n" + text[end:])
+    results_dir = readme.parent / "results"
+    readme.write_text(text[:start] + "\n" + render(results, results_dir) + "\n" + text[end:])
 
 
 if __name__ == "__main__":

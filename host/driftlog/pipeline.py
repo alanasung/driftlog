@@ -59,7 +59,7 @@ class Monitor:
 
         alarm = None
         if self.detector is not None and not math.isnan(residual):
-            alarm = self.detector.update(frame.t_us / 1e6, residual)
+            alarm = self.detector.update(frame.t_us / 1e6, residual, temperatures[1])
         if self.store is not None:
             self._persist(frame, resistances, temperatures, alarm)
         return ProcessedSample(frame, resistances, temperatures, residual, alarm)

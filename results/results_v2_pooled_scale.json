@@ -1,0 +1,1029 @@
+{
+  "environment": {
+    "platform": "macOS-15.7.9-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "cpu_count": 10,
+    "workers": 8,
+    "python": "3.14.6"
+  },
+  "timings": {
+    "throughput_s": 9.675996334000047,
+    "link_s": 35.42206329199962,
+    "drift_s": 590.81493675,
+    "total_s": 636.1599155000004
+  },
+  "throughput": {
+    "decode_only_pipe": {
+      "repeats": 3,
+      "frames_per_run": 50000,
+      "median_frames_per_s": 67048.41423312567,
+      "min_frames_per_s": 65623.15637076396,
+      "median_mbytes_per_s": 2.279646083926273
+    },
+    "decode_only_pty": {
+      "repeats": 3,
+      "frames_per_run": 50000,
+      "median_frames_per_s": 53053.571241507096,
+      "min_frames_per_s": 52203.76677071796,
+      "median_mbytes_per_s": 1.8038214222112412
+    },
+    "full_pipeline_pipe": {
+      "repeats": 3,
+      "frames_per_run": 50000,
+      "median_frames_per_s": 35899.96654683592,
+      "min_frames_per_s": 34641.370322363415,
+      "median_mbytes_per_s": 1.2205988625924216
+    },
+    "wire_bytes_per_frame": 34.0,
+    "computed_not_measured": {
+      "uart_115200_max_frames_per_s": 338.8235294117647,
+      "conversions_per_scan": 60,
+      "scan_time_s_at_20_sps_adc": 3.0
+    }
+  },
+  "link": {
+    "frames_per_run": 20000,
+    "runs_per_condition": 10,
+    "conditions": {
+      "clean": {
+        "line": {
+          "bit_error_rate": 0.0,
+          "burst_rate_per_byte": 0.0,
+          "burst_mean_bytes": 16.0,
+          "dropout_rate_per_byte": 0.0,
+          "dropout_mean_bytes": 256.0,
+          "slip_rate_per_byte": 0.0
+        },
+        "runs": 10,
+        "frames_sent": 200000,
+        "frames_recovered": 200000,
+        "recovery_rate": 1.0,
+        "recovery_rate_min": 1.0,
+        "recovery_rate_max": 1.0,
+        "silent_corruptions": 0,
+        "corrupt_segments": 0,
+        "frames_lost": 0,
+        "frames_reported_missing": 0,
+        "loss_accounted_fraction": null
+      },
+      "ber_1e-6": {
+        "line": {
+          "bit_error_rate": 1e-06,
+          "burst_rate_per_byte": 0.0,
+          "burst_mean_bytes": 16.0,
+          "dropout_rate_per_byte": 0.0,
+          "dropout_mean_bytes": 256.0,
+          "slip_rate_per_byte": 0.0
+        },
+        "runs": 10,
+        "frames_sent": 200000,
+        "frames_recovered": 199941,
+        "recovery_rate": 0.999705,
+        "recovery_rate_min": 0.99945,
+        "recovery_rate_max": 0.99985,
+        "silent_corruptions": 0,
+        "corrupt_segments": 62,
+        "frames_lost": 59,
+        "frames_reported_missing": 59,
+        "loss_accounted_fraction": 1.0,
+        "predicted_recovery_rate": 0.9997200390563726
+      },
+      "ber_1e-5": {
+        "line": {
+          "bit_error_rate": 1e-05,
+          "burst_rate_per_byte": 0.0,
+          "burst_mean_bytes": 16.0,
+          "dropout_rate_per_byte": 0.0,
+          "dropout_mean_bytes": 256.0,
+          "slip_rate_per_byte": 0.0
+        },
+        "runs": 10,
+        "frames_sent": 200000,
+        "frames_recovered": 199434,
+        "recovery_rate": 0.99717,
+        "recovery_rate_min": 0.9968,
+        "recovery_rate_max": 0.99755,
+        "silent_corruptions": 0,
+        "corrupt_segments": 559,
+        "frames_lost": 566,
+        "frames_reported_missing": 566,
+        "loss_accounted_fraction": 1.0,
+        "predicted_recovery_rate": 0.9972039023829579
+      },
+      "ber_1e-4": {
+        "line": {
+          "bit_error_rate": 0.0001,
+          "burst_rate_per_byte": 0.0,
+          "burst_mean_bytes": 16.0,
+          "dropout_rate_per_byte": 0.0,
+          "dropout_mean_bytes": 256.0,
+          "slip_rate_per_byte": 0.0
+        },
+        "runs": 10,
+        "frames_sent": 200000,
+        "frames_recovered": 194564,
+        "recovery_rate": 0.97282,
+        "recovery_rate_min": 0.97125,
+        "recovery_rate_max": 0.9746,
+        "silent_corruptions": 0,
+        "corrupt_segments": 5476,
+        "frames_lost": 5436,
+        "frames_reported_missing": 5436,
+        "loss_accounted_fraction": 1.0,
+        "predicted_recovery_rate": 0.9723870053677264
+      },
+      "ber_1e-3": {
+        "line": {
+          "bit_error_rate": 0.001,
+          "burst_rate_per_byte": 0.0,
+          "burst_mean_bytes": 16.0,
+          "dropout_rate_per_byte": 0.0,
+          "dropout_mean_bytes": 256.0,
+          "slip_rate_per_byte": 0.0
+        },
+        "runs": 10,
+        "frames_sent": 200000,
+        "frames_recovered": 151145,
+        "recovery_rate": 0.755725,
+        "recovery_rate_min": 0.752,
+        "recovery_rate_max": 0.7583,
+        "silent_corruptions": 0,
+        "corrupt_segments": 49616,
+        "frames_lost": 48855,
+        "frames_reported_missing": 48846,
+        "loss_accounted_fraction": 0.9998157813939208,
+        "predicted_recovery_rate": 0.755677868555379
+      },
+      "ber_1e-2": {
+        "line": {
+          "bit_error_rate": 0.01,
+          "burst_rate_per_byte": 0.0,
+          "burst_mean_bytes": 16.0,
+          "dropout_rate_per_byte": 0.0,
+          "dropout_mean_bytes": 256.0,
+          "slip_rate_per_byte": 0.0
+        },
+        "runs": 10,
+        "frames_sent": 200000,
+        "frames_recovered": 12615,
+        "recovery_rate": 0.063075,
+        "recovery_rate_min": 0.06015,
+        "recovery_rate_max": 0.06625,
+        "silent_corruptions": 0,
+        "corrupt_segments": 193458,
+        "frames_lost": 187385,
+        "frames_reported_missing": 187072,
+        "loss_accounted_fraction": 0.9983296421805374,
+        "predicted_recovery_rate": 0.05995901467146544
+      },
+      "bursts": {
+        "line": {
+          "bit_error_rate": 0.0,
+          "burst_rate_per_byte": 0.001,
+          "burst_mean_bytes": 16.0,
+          "dropout_rate_per_byte": 0.0,
+          "dropout_mean_bytes": 256.0,
+          "slip_rate_per_byte": 0.0
+        },
+        "runs": 10,
+        "frames_sent": 200000,
+        "frames_recovered": 190329,
+        "recovery_rate": 0.951645,
+        "recovery_rate_min": 0.9495,
+        "recovery_rate_max": 0.9553,
+        "silent_corruptions": 0,
+        "corrupt_segments": 6944,
+        "frames_lost": 9671,
+        "frames_reported_missing": 9667,
+        "loss_accounted_fraction": 0.9995863923068969
+      },
+      "dropouts": {
+        "line": {
+          "bit_error_rate": 0.0,
+          "burst_rate_per_byte": 0.0,
+          "burst_mean_bytes": 16.0,
+          "dropout_rate_per_byte": 0.0001,
+          "dropout_mean_bytes": 256.0,
+          "slip_rate_per_byte": 0.0
+        },
+        "runs": 10,
+        "frames_sent": 200000,
+        "frames_recovered": 193386,
+        "recovery_rate": 0.96693,
+        "recovery_rate_min": 0.9619,
+        "recovery_rate_max": 0.97265,
+        "silent_corruptions": 0,
+        "corrupt_segments": 675,
+        "frames_lost": 6614,
+        "frames_reported_missing": 6611,
+        "loss_accounted_fraction": 0.9995464166918657
+      },
+      "byte_slips": {
+        "line": {
+          "bit_error_rate": 0.0,
+          "burst_rate_per_byte": 0.0,
+          "burst_mean_bytes": 16.0,
+          "dropout_rate_per_byte": 0.0,
+          "dropout_mean_bytes": 256.0,
+          "slip_rate_per_byte": 0.001
+        },
+        "runs": 10,
+        "frames_sent": 200000,
+        "frames_recovered": 193257,
+        "recovery_rate": 0.966285,
+        "recovery_rate_min": 0.96565,
+        "recovery_rate_max": 0.9671,
+        "silent_corruptions": 0,
+        "corrupt_segments": 6669,
+        "frames_lost": 6743,
+        "frames_reported_missing": 6743,
+        "loss_accounted_fraction": 1.0
+      },
+      "combined": {
+        "line": {
+          "bit_error_rate": 0.0001,
+          "burst_rate_per_byte": 0.0001,
+          "burst_mean_bytes": 16.0,
+          "dropout_rate_per_byte": 1e-05,
+          "dropout_mean_bytes": 256.0,
+          "slip_rate_per_byte": 0.0001
+        },
+        "runs": 10,
+        "frames_sent": 200000,
+        "frames_recovered": 192219,
+        "recovery_rate": 0.961095,
+        "recovery_rate_min": 0.95625,
+        "recovery_rate_max": 0.9652,
+        "silent_corruptions": 0,
+        "corrupt_segments": 7025,
+        "frames_lost": 7781,
+        "frames_reported_missing": 7779,
+        "loss_accounted_fraction": 0.9997429636293536
+      }
+    }
+  },
+  "drift": {
+    "run_hours": 72.0,
+    "scan_period_s": 10.0,
+    "training_hours": 12.0,
+    "onset_range_h": [
+      24.0,
+      36.0
+    ],
+    "line": {
+      "bit_error_rate": 1e-05,
+      "dropout_rate_per_byte": 2e-05,
+      "dropout_mean_bytes": 1200.0
+    },
+    "scale_runs": 150,
+    "pooled_scale_k": 0.005280114152030873,
+    "median_longest_null_excursion_h": 2.8,
+    "calibration_runs": 300,
+    "thresholds": {
+      "alpha_0.05": {
+        "cusum": 207.6110264649113,
+        "block_threshold": 5.270732329712814,
+        "raw_threshold": 0.03601890120307871
+      },
+      "alpha_0.01": {
+        "cusum": 339.7835526052986,
+        "block_threshold": 6.007575066048692,
+        "raw_threshold": 0.042631263073872105
+      }
+    },
+    "null_test": {
+      "alpha_0.05": {
+        "cusum": {
+          "runs": 400,
+          "false_alarm_runs": 32,
+          "false_alarm_rate": 0.08,
+          "false_alarm_rate_ci95": [
+            0.057235750405632224,
+            0.11075457683889137
+          ]
+        },
+        "block_threshold": {
+          "runs": 400,
+          "false_alarm_runs": 13,
+          "false_alarm_rate": 0.0325,
+          "false_alarm_rate_ci95": [
+            0.019089842376459654,
+            0.0548041528302422
+          ]
+        },
+        "raw_threshold": {
+          "runs": 400,
+          "false_alarm_runs": 20,
+          "false_alarm_rate": 0.05,
+          "false_alarm_rate_ci95": [
+            0.03259742983390078,
+            0.07596363507094593
+          ]
+        }
+      },
+      "alpha_0.01": {
+        "cusum": {
+          "runs": 400,
+          "false_alarm_runs": 4,
+          "false_alarm_rate": 0.01,
+          "false_alarm_rate_ci95": [
+            0.0038954837941864006,
+            0.025426564657757784
+          ]
+        },
+        "block_threshold": {
+          "runs": 400,
+          "false_alarm_runs": 1,
+          "false_alarm_rate": 0.0025,
+          "false_alarm_rate_ci95": [
+            0.0004414477866565899,
+            0.014023285080368368
+          ]
+        },
+        "raw_threshold": {
+          "runs": 400,
+          "false_alarm_runs": 1,
+          "false_alarm_rate": 0.0025,
+          "false_alarm_rate_ci95": [
+            0.0004414477866565899,
+            0.014023285080368368
+          ]
+        }
+      }
+    },
+    "cases": {
+      "ramp_1_mK_per_h": {
+        "alpha_0.05": {
+          "cusum": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 17.142985706062078,
+            "median_delay_h_detected_only": 17.142985706062078,
+            "p90_delay_h_detected_only": 20.70668151859087,
+            "median_onset_error_h": 4.264282832843685
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 98,
+            "detection_rate": 0.98,
+            "detection_rate_ci95": [
+              0.9299882092539319,
+              0.9944980324513103
+            ],
+            "alarms_before_onset": 2,
+            "missed": 0,
+            "median_delay_h_counting_misses": 23.097906377651753,
+            "median_delay_h_detected_only": 23.07955886750947,
+            "p90_delay_h_detected_only": 29.024299958622453,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 98,
+            "detection_rate": 0.98,
+            "detection_rate_ci95": [
+              0.9299882092539319,
+              0.9944980324513103
+            ],
+            "alarms_before_onset": 2,
+            "missed": 0,
+            "median_delay_h_counting_misses": 28.530661298705382,
+            "median_delay_h_detected_only": 28.23221700797887,
+            "p90_delay_h_detected_only": 34.765733330250825,
+            "median_onset_error_h": null
+          }
+        },
+        "alpha_0.01": {
+          "cusum": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 21.394669951074082,
+            "median_delay_h_detected_only": 21.394669951074082,
+            "p90_delay_h_detected_only": 24.41951931922944,
+            "median_onset_error_h": 4.264282832843685
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 99,
+            "detection_rate": 0.99,
+            "detection_rate_ci95": [
+              0.9455138038043277,
+              0.9982325679364404
+            ],
+            "alarms_before_onset": 1,
+            "missed": 0,
+            "median_delay_h_counting_misses": 27.65119039193818,
+            "median_delay_h_detected_only": 27.649849469827753,
+            "p90_delay_h_detected_only": 32.35359163920144,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 80,
+            "detection_rate": 0.8,
+            "detection_rate_ci95": [
+              0.7111708343839006,
+              0.8666330666818759
+            ],
+            "alarms_before_onset": 1,
+            "missed": 19,
+            "median_delay_h_counting_misses": 33.31833101080449,
+            "median_delay_h_detected_only": 32.04887982435411,
+            "p90_delay_h_detected_only": 39.74631005158502,
+            "median_onset_error_h": null
+          }
+        }
+      },
+      "ramp_2_mK_per_h": {
+        "alpha_0.05": {
+          "cusum": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 11.181375359505676,
+            "median_delay_h_detected_only": 11.181375359505676,
+            "p90_delay_h_detected_only": 13.166212185147085,
+            "median_onset_error_h": 2.1352212994991593
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 99,
+            "detection_rate": 0.99,
+            "detection_rate_ci95": [
+              0.9455138038043277,
+              0.9982325679364404
+            ],
+            "alarms_before_onset": 1,
+            "missed": 0,
+            "median_delay_h_counting_misses": 11.527501586752606,
+            "median_delay_h_detected_only": 11.523996893729317,
+            "p90_delay_h_detected_only": 14.346901395053784,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 97,
+            "detection_rate": 0.97,
+            "detection_rate_ci95": [
+              0.9154806356913824,
+              0.9897454759783338
+            ],
+            "alarms_before_onset": 3,
+            "missed": 0,
+            "median_delay_h_counting_misses": 14.123061507251292,
+            "median_delay_h_detected_only": 13.905610498787897,
+            "p90_delay_h_detected_only": 17.565037967247566,
+            "median_onset_error_h": null
+          }
+        },
+        "alpha_0.01": {
+          "cusum": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 14.187333355354195,
+            "median_delay_h_detected_only": 14.187333355354195,
+            "p90_delay_h_detected_only": 16.267227411907065,
+            "median_onset_error_h": 2.1352212994991593
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 13.370781008955682,
+            "median_delay_h_detected_only": 13.370781008955682,
+            "p90_delay_h_detected_only": 16.655713113035908,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 17.298951153032323,
+            "median_delay_h_detected_only": 17.298951153032323,
+            "p90_delay_h_detected_only": 20.717645689372223,
+            "median_onset_error_h": null
+          }
+        }
+      },
+      "ramp_5_mK_per_h": {
+        "alpha_0.05": {
+          "cusum": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 7.139165116411554,
+            "median_delay_h_detected_only": 7.139165116411554,
+            "p90_delay_h_detected_only": 7.917176820786205,
+            "median_onset_error_h": 1.2861904201967405
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 99,
+            "detection_rate": 0.99,
+            "detection_rate_ci95": [
+              0.9455138038043277,
+              0.9982325679364404
+            ],
+            "alarms_before_onset": 1,
+            "missed": 0,
+            "median_delay_h_counting_misses": 5.104708918666919,
+            "median_delay_h_detected_only": 5.103502891818579,
+            "p90_delay_h_detected_only": 6.06269822447042,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 97,
+            "detection_rate": 0.97,
+            "detection_rate_ci95": [
+              0.9154806356913824,
+              0.9897454759783338
+            ],
+            "alarms_before_onset": 3,
+            "missed": 0,
+            "median_delay_h_counting_misses": 6.186951641026097,
+            "median_delay_h_detected_only": 6.117391780707468,
+            "p90_delay_h_detected_only": 7.323691731311224,
+            "median_onset_error_h": null
+          }
+        },
+        "alpha_0.01": {
+          "cusum": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 9.051971845591273,
+            "median_delay_h_detected_only": 9.051971845591273,
+            "p90_delay_h_detected_only": 9.8977736712506,
+            "median_onset_error_h": 1.2861904201967405
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 5.874185974173949,
+            "median_delay_h_detected_only": 5.874185974173949,
+            "p90_delay_h_detected_only": 6.810842647322599,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 7.448435752562275,
+            "median_delay_h_detected_only": 7.448435752562275,
+            "p90_delay_h_detected_only": 8.72681276518886,
+            "median_onset_error_h": null
+          }
+        }
+      },
+      "ramp_10_mK_per_h": {
+        "alpha_0.05": {
+          "cusum": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 4.951180849592541,
+            "median_delay_h_detected_only": 4.951180849592541,
+            "p90_delay_h_detected_only": 5.385459930662968,
+            "median_onset_error_h": 0.6431190772866082
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 94,
+            "detection_rate": 0.94,
+            "detection_rate_ci95": [
+              0.8752318455214906,
+              0.972213876041648
+            ],
+            "alarms_before_onset": 6,
+            "missed": 0,
+            "median_delay_h_counting_misses": 2.8557125021766034,
+            "median_delay_h_detected_only": 2.8481891870017373,
+            "p90_delay_h_detected_only": 3.1924565679773282,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 95,
+            "detection_rate": 0.95,
+            "detection_rate_ci95": [
+              0.8882495307489753,
+              0.9784563208496893
+            ],
+            "alarms_before_onset": 5,
+            "missed": 0,
+            "median_delay_h_counting_misses": 3.2348970851671384,
+            "median_delay_h_detected_only": 3.2063032244296767,
+            "p90_delay_h_detected_only": 3.707564253609036,
+            "median_onset_error_h": null
+          }
+        },
+        "alpha_0.01": {
+          "cusum": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 6.304307323721332,
+            "median_delay_h_detected_only": 6.304307323721332,
+            "p90_delay_h_detected_only": 6.732533675601918,
+            "median_onset_error_h": 0.6431190772866082
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 98,
+            "detection_rate": 0.98,
+            "detection_rate_ci95": [
+              0.9299882092539319,
+              0.9944980324513103
+            ],
+            "alarms_before_onset": 2,
+            "missed": 0,
+            "median_delay_h_counting_misses": 3.145928492404437,
+            "median_delay_h_detected_only": 3.140775384581278,
+            "p90_delay_h_detected_only": 3.5443968659915726,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 98,
+            "detection_rate": 0.98,
+            "detection_rate_ci95": [
+              0.9299882092539319,
+              0.9944980324513103
+            ],
+            "alarms_before_onset": 2,
+            "missed": 0,
+            "median_delay_h_counting_misses": 3.8322286836779513,
+            "median_delay_h_detected_only": 3.820677281423165,
+            "p90_delay_h_detected_only": 4.370004185725483,
+            "median_onset_error_h": null
+          }
+        }
+      },
+      "ramp_20_mK_per_h": {
+        "alpha_0.05": {
+          "cusum": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 3.454380317801923,
+            "median_delay_h_detected_only": 3.454380317801923,
+            "p90_delay_h_detected_only": 3.768188203943448,
+            "median_onset_error_h": 0.5154032864348422
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 98,
+            "detection_rate": 0.98,
+            "detection_rate_ci95": [
+              0.9299882092539319,
+              0.9944980324513103
+            ],
+            "alarms_before_onset": 2,
+            "missed": 0,
+            "median_delay_h_counting_misses": 1.4597619169400544,
+            "median_delay_h_detected_only": 1.454933116616988,
+            "p90_delay_h_detected_only": 1.7625671217552092,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 97,
+            "detection_rate": 0.97,
+            "detection_rate_ci95": [
+              0.9154806356913824,
+              0.9897454759783338
+            ],
+            "alarms_before_onset": 3,
+            "missed": 0,
+            "median_delay_h_counting_misses": 1.6666117574576855,
+            "median_delay_h_detected_only": 1.6623466107702634,
+            "p90_delay_h_detected_only": 1.9558802937422468,
+            "median_onset_error_h": null
+          }
+        },
+        "alpha_0.01": {
+          "cusum": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 4.407495934157513,
+            "median_delay_h_detected_only": 4.407495934157513,
+            "p90_delay_h_detected_only": 4.668188203943448,
+            "median_onset_error_h": 0.5154032864348422
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 1.614838769344367,
+            "median_delay_h_detected_only": 1.614838769344367,
+            "p90_delay_h_detected_only": 1.9718753121389274,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 99,
+            "detection_rate": 0.99,
+            "detection_rate_ci95": [
+              0.9455138038043277,
+              0.9982325679364404
+            ],
+            "alarms_before_onset": 1,
+            "missed": 0,
+            "median_delay_h_counting_misses": 1.9741211117302049,
+            "median_delay_h_detected_only": 1.9602254902146363,
+            "p90_delay_h_detected_only": 2.3108954142489235,
+            "median_onset_error_h": null
+          }
+        }
+      },
+      "step_20_mK": {
+        "alpha_0.05": {
+          "cusum": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 6.185514150575125,
+            "median_delay_h_detected_only": 6.185514150575125,
+            "p90_delay_h_detected_only": 7.677967569990499,
+            "median_onset_error_h": 0.41673054314577407
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 80,
+            "detection_rate": 0.8,
+            "detection_rate_ci95": [
+              0.7111708343839006,
+              0.8666330666818759
+            ],
+            "alarms_before_onset": 1,
+            "missed": 19,
+            "median_delay_h_counting_misses": 4.96531090581264,
+            "median_delay_h_detected_only": 2.9880543128644845,
+            "p90_delay_h_detected_only": 14.665687695999754,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 46,
+            "detection_rate": 0.46,
+            "detection_rate_ci95": [
+              0.3656080830692387,
+              0.5573513967886576
+            ],
+            "alarms_before_onset": 2,
+            "missed": 52,
+            "median_delay_h_counting_misses": null,
+            "median_delay_h_detected_only": 2.9476106921580945,
+            "p90_delay_h_detected_only": 21.281654524801866,
+            "median_onset_error_h": null
+          }
+        },
+        "alpha_0.01": {
+          "cusum": {
+            "runs": 100,
+            "detected": 100,
+            "detection_rate": 1.0,
+            "detection_rate_ci95": [
+              0.963006501776294,
+              0.9999999999999999
+            ],
+            "alarms_before_onset": 0,
+            "missed": 0,
+            "median_delay_h_counting_misses": 10.163155931229003,
+            "median_delay_h_detected_only": 10.163155931229003,
+            "p90_delay_h_detected_only": 12.831150713267823,
+            "median_onset_error_h": 0.41673054314577407
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 45,
+            "detection_rate": 0.45,
+            "detection_rate_ci95": [
+              0.3561453797743196,
+              0.547553970048051
+            ],
+            "alarms_before_onset": 1,
+            "missed": 54,
+            "median_delay_h_counting_misses": null,
+            "median_delay_h_detected_only": 7.842332833691172,
+            "p90_delay_h_detected_only": 24.420961782455606,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 20,
+            "detection_rate": 0.2,
+            "detection_rate_ci95": [
+              0.1333669333181241,
+              0.28882916561609945
+            ],
+            "alarms_before_onset": 1,
+            "missed": 79,
+            "median_delay_h_counting_misses": null,
+            "median_delay_h_detected_only": 11.640321965410685,
+            "p90_delay_h_detected_only": 40.4949265051784,
+            "median_onset_error_h": null
+          }
+        }
+      },
+      "common_mode_10_mK_per_h": {
+        "alpha_0.05": {
+          "cusum": {
+            "runs": 100,
+            "detected": 7,
+            "detection_rate": 0.07,
+            "detection_rate_ci95": [
+              0.03431926106169558,
+              0.13749514741069152
+            ],
+            "alarms_before_onset": 0,
+            "missed": 93,
+            "median_delay_h_counting_misses": null,
+            "median_delay_h_detected_only": 15.612416224527419,
+            "p90_delay_h_detected_only": 39.23720997490761,
+            "median_onset_error_h": 19.287583775472584
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 3,
+            "detection_rate": 0.03,
+            "detection_rate_ci95": [
+              0.010254524021666073,
+              0.08451936430861749
+            ],
+            "alarms_before_onset": 1,
+            "missed": 96,
+            "median_delay_h_counting_misses": null,
+            "median_delay_h_detected_only": 15.212416224527418,
+            "p90_delay_h_detected_only": 35.88035166951519,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 1,
+            "detection_rate": 0.01,
+            "detection_rate_ci95": [
+              0.0017674320635595805,
+              0.054486196195672236
+            ],
+            "alarms_before_onset": 3,
+            "missed": 96,
+            "median_delay_h_counting_misses": null,
+            "median_delay_h_detected_only": 8.599196140229704,
+            "p90_delay_h_detected_only": 8.599196140229704,
+            "median_onset_error_h": null
+          }
+        },
+        "alpha_0.01": {
+          "cusum": {
+            "runs": 100,
+            "detected": 2,
+            "detection_rate": 0.02,
+            "detection_rate_ci95": [
+              0.00550196754868966,
+              0.07001179074606804
+            ],
+            "alarms_before_onset": 0,
+            "missed": 98,
+            "median_delay_h_counting_misses": null,
+            "median_delay_h_detected_only": 34.24681485217349,
+            "p90_delay_h_detected_only": 34.39419619093988,
+            "median_onset_error_h": 21.203185147826506
+          },
+          "block_threshold": {
+            "runs": 100,
+            "detected": 1,
+            "detection_rate": 0.01,
+            "detection_rate_ci95": [
+              0.0017674320635595805,
+              0.054486196195672236
+            ],
+            "alarms_before_onset": 0,
+            "missed": 99,
+            "median_delay_h_counting_misses": null,
+            "median_delay_h_detected_only": 11.996418362451926,
+            "p90_delay_h_detected_only": 11.996418362451926,
+            "median_onset_error_h": null
+          },
+          "raw_threshold": {
+            "runs": 100,
+            "detected": 1,
+            "detection_rate": 0.01,
+            "detection_rate_ci95": [
+              0.0017674320635595805,
+              0.054486196195672236
+            ],
+            "alarms_before_onset": 1,
+            "missed": 98,
+            "median_delay_h_counting_misses": null,
+            "median_delay_h_detected_only": 11.913085029118593,
+            "p90_delay_h_detected_only": 11.913085029118593,
+            "median_onset_error_h": null
+          }
+        }
+      }
+    }
+  }
+}

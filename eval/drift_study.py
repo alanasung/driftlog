@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -12,6 +13,7 @@ import numpy as np
 from driftlog.calibration import CallendarVanDusen
 from driftlog.drift import (
     BlockConfig,
+    BlockDeviation,
     BlockThresholdDetector,
     BlockTrainer,
     CusumDetector,
@@ -27,15 +29,16 @@ from stats import quantile, wilson_interval
 RUN_HOURS = 72.0
 ONSET_RANGE_H = (24.0, 36.0)
 SCALE_RUNS = 150
-CALIBRATION_RUNS = 300
-NULL_TEST_RUNS = 400
+CALIBRATION_RUNS = 1000
+NULL_TEST_RUNS = 1000
 RUNS_PER_CASE = 100
+INDEPENDENT_RUNS = 4000
 ALPHAS = (0.05, 0.01)
 LINE = LineConfig(bit_error_rate=1e-5, dropout_rate_per_byte=2e-5, dropout_mean_bytes=1200.0)
 DETECTORS = ("cusum", "block_threshold", "raw_threshold")
 
-# Changed when the detector was revised, so the reported test runs were never used in design.
-_ROOT_SEED = 0x5CA1E
+# Changed at each detector revision, so the reported test runs were never used in design.
+_ROOT_SEED = 0x1A6C0
 _CALIBRATION_STREAM = 0
 _NULL_TEST_STREAM = 1
 _FIRST_CASE_STREAM = 2
@@ -61,17 +64,36 @@ CASES = (
 )
 
 
-def build_detector(name: str, threshold: float, scale_k: float) -> DriftDetector:
+@dataclass(frozen=True, slots=True)
+class NoiseModel:
+    """Pooled over drift-free scale runs: the block detectors' only learned constants."""
+
+    scale_k: float
+    ar_coefficient: float
+    innovation_scale_k: float
+
+
+def build_detector(name: str, threshold: float, noise: NoiseModel) -> DriftDetector:
     if name == "cusum":
-        return CusumDetector(threshold, fixed_scale_k=scale_k)
+        return CusumDetector(
+            threshold,
+            fixed_scale_k=noise.innovation_scale_k,
+            ar_coefficient=noise.ar_coefficient,
+        )
     if name == "block_threshold":
-        return BlockThresholdDetector(threshold, fixed_scale_k=scale_k)
+        return BlockThresholdDetector(threshold, fixed_scale_k=noise.scale_k)
     return RawThresholdDetector(threshold)
 
 
-def residual_series(
-    case: DriftCase | None, stream: int, seed: int
-) -> tuple[list[float], list[float], float, int]:
+@dataclass(frozen=True, slots=True)
+class ResidualSeries:
+    times_s: list[float]
+    residuals_k: list[float]
+    references_k: list[float]
+    onset_s: float
+
+
+def residual_series(case: DriftCase | None, stream: int, seed: int) -> ResidualSeries:
     sequence = np.random.SeedSequence([_ROOT_SEED, stream, seed])
     physics_seed, line_seed, nuisance_seed = sequence.spawn(3)
     nuisance = np.random.default_rng(nuisance_seed)
@@ -91,20 +113,88 @@ def residual_series(
     received = impair(wire, LINE, np.random.default_rng(line_seed))
     samples = Monitor([CallendarVanDusen(), CallendarVanDusen()]).feed(received)
     usable = [s for s in samples if not math.isnan(s.residual_k)]
-    return [s.frame.t_us / 1e6 for s in usable], [s.residual_k for s in usable], onset_s, sign
+    return ResidualSeries(
+        [s.frame.t_us / 1e6 for s in usable],
+        [s.residual_k for s in usable],
+        [s.temperatures_k[1] for s in usable],
+        onset_s,
+    )
 
 
-def replay(detector: DriftDetector, times: list[float], residuals: list[float]) -> None:
-    for t_s, residual in zip(times, residuals, strict=True):
-        detector.update(t_s, residual)
+def replay(detector: DriftDetector, series: ResidualSeries) -> None:
+    for t_s, residual, reference in zip(
+        series.times_s, series.residuals_k, series.references_k, strict=True
+    ):
+        detector.update(t_s, residual, reference)
 
 
-def scale_run(seed: int) -> list[float]:
-    """Post-training block-mean deviations, in kelvin, of one drift-free run."""
-    times, residuals, _, _ = residual_series(None, _SCALE_STREAM, seed)
-    trainer = BlockTrainer(BlockConfig(), fixed_scale_k=1.0)
-    blocks = (trainer.update(t, r) for t, r in zip(times, residuals, strict=True))
-    return [block[1] for block in blocks if block is not None]
+def block_deviations(series: ResidualSeries, config: BlockConfig) -> list[BlockDeviation]:
+    trainer = BlockTrainer(config)
+    blocks = (
+        trainer.update(t, r, ref)
+        for t, r, ref in zip(series.times_s, series.residuals_k, series.references_k, strict=True)
+    )
+    return [block for block in blocks if block is not None]
+
+
+def scale_run(seed: int) -> tuple[list[BlockDeviation], list[BlockDeviation], float]:
+    """Post-training block deviations of one drift-free run with and without lag compensation,
+    and the lag coefficient learned in training."""
+    series = residual_series(None, _SCALE_STREAM, seed)
+    trainer = BlockTrainer(BlockConfig())
+    compensated = []
+    for t, r, ref in zip(series.times_s, series.residuals_k, series.references_k, strict=True):
+        if (block := trainer.update(t, r, ref)) is not None:
+            compensated.append(block)
+    assert trainer.baseline is not None
+    uncompensated = block_deviations(series, BlockConfig(compensate_lag=False))
+    return compensated, uncompensated, trainer.baseline.lag_s
+
+
+def consecutive_pairs(runs: list[list[BlockDeviation]]) -> tuple[np.ndarray, np.ndarray]:
+    """(previous, current) deviations of every pair of adjacent blocks."""
+    previous, current = [], []
+    for run in runs:
+        for before, after in itertools.pairwise(run):
+            if after.index == before.index + 1:
+                previous.append(before.deviation_k)
+                current.append(after.deviation_k)
+    return np.asarray(previous), np.asarray(current)
+
+
+def fit_noise_model(runs: list[list[BlockDeviation]]) -> NoiseModel:
+    """Pooled RMS scale, AR(1) coefficient and innovation scale of drift-free deviations."""
+    scale_k = float(np.sqrt(np.mean(np.square([b.deviation_k for run in runs for b in run]))))
+    previous, current = consecutive_pairs(runs)
+    phi = float(np.dot(previous, current) / np.dot(previous, previous))
+    innovation_scale_k = float(np.sqrt(np.mean(np.square(current - phi * previous))))
+    return NoiseModel(scale_k, phi, innovation_scale_k)
+
+
+def cusum_inputs(run: list[BlockDeviation], noise: NoiseModel) -> list[float]:
+    """The standardized values the CUSUM accumulates for one run."""
+    return [
+        (after.deviation_k - noise.ar_coefficient * before.deviation_k) / noise.innovation_scale_k
+        for before, after in itertools.pairwise(run)
+        if after.index == before.index + 1
+    ]
+
+
+def independent_input_thresholds(blocks: int, runs: int, seed: int) -> dict[str, float]:
+    """Thresholds the same CUSUM would need if its input were independent N(0, 1)."""
+    rng = np.random.default_rng(seed)
+    peaks = []
+    for _ in range(runs):
+        upper = lower = peak = 0.0
+        for z in rng.standard_normal(blocks).tolist():
+            upper = max(0.0, upper + z - 0.5)
+            lower = max(0.0, lower - z - 0.5)
+            peak = max(peak, upper, lower)
+        peaks.append(peak)
+    return {
+        f"alpha_{alpha}": float(np.quantile(peaks, 1.0 - alpha, method="higher"))
+        for alpha in ALPHAS
+    }
 
 
 def longest_excursion_hours(deviations: list[float], limit_k: float) -> float:
@@ -119,35 +209,43 @@ def longest_excursion_hours(deviations: list[float], limit_k: float) -> float:
     return longest * BlockConfig().block_s / 3600.0
 
 
-def calibration_run(job: tuple[int, float]) -> dict[str, float]:
+def _lag_autocorrelation(runs: list[list[float]], lag: int) -> float:
+    pairs = [(run[i], run[i + lag]) for run in runs for i in range(len(run) - lag)]
+    before, after = np.asarray(pairs).T
+    return float(np.corrcoef(before, after)[0, 1])
+
+
+def calibration_run(job: tuple[int, NoiseModel]) -> dict[str, float]:
     """Largest statistic each detector reaches on a run that contains no drift."""
-    seed, scale_k = job
-    times, residuals, _, _ = residual_series(None, _CALIBRATION_STREAM, seed)
+    seed, noise = job
+    series = residual_series(None, _CALIBRATION_STREAM, seed)
     peaks = {}
     for name in DETECTORS:
-        detector = build_detector(name, math.inf, scale_k)
-        replay(detector, times, residuals)
+        detector = build_detector(name, math.inf, noise)
+        replay(detector, series)
         peaks[name] = detector.max_statistic
     return peaks
 
 
-def evaluation_run(job: tuple[int, int, dict[str, dict[str, float]], float]) -> dict[str, Any]:
-    stream, seed, thresholds, scale_k = job
+def evaluation_run(
+    job: tuple[int, int, dict[str, dict[str, float]], NoiseModel],
+) -> dict[str, Any]:
+    stream, seed, thresholds, noise = job
     case = None if stream == _NULL_TEST_STREAM else CASES[stream - _FIRST_CASE_STREAM]
-    times, residuals, onset_s, _ = residual_series(case, stream, seed)
+    series = residual_series(case, stream, seed)
 
     outcomes: dict[str, dict[str, dict[str, float | None]]] = {}
     for alpha_key, by_detector in thresholds.items():
         outcomes[alpha_key] = {}
         for name, threshold in by_detector.items():
-            detector = build_detector(name, threshold, scale_k)
-            replay(detector, times, residuals)
+            detector = build_detector(name, threshold, noise)
+            replay(detector, series)
             alarm = detector.alarm
             outcomes[alpha_key][name] = {
                 "alarm_s": alarm.t_s if alarm else None,
                 "onset_estimate_s": alarm.onset_estimate_s if alarm else None,
             }
-    return {"stream": stream, "onset_s": onset_s, "outcomes": outcomes}
+    return {"stream": stream, "onset_s": series.onset_s, "outcomes": outcomes}
 
 
 def _summarize_null(runs: list[dict[str, Any]], alpha_key: str, name: str) -> dict[str, Any]:
@@ -198,10 +296,17 @@ def _summarize_case(runs: list[dict[str, Any]], alpha_key: str, name: str) -> di
 
 def run_drift_study(parallel_map: Callable[..., list[Any]]) -> dict[str, Any]:
     scale_series = parallel_map(scale_run, list(range(SCALE_RUNS)))
-    scale_k = float(np.sqrt(np.mean(np.square([d for run in scale_series for d in run]))))
-    excursions = [longest_excursion_hours(run, 0.5 * scale_k) for run in scale_series]
+    compensated = [runs[0] for runs in scale_series]
+    uncompensated = [runs[1] for runs in scale_series]
+    noise = fit_noise_model(compensated)
+    uncompensated_noise = fit_noise_model(uncompensated)
+    inputs = [cusum_inputs(run, noise) for run in compensated]
+    excursions = [longest_excursion_hours(run, 0.5) for run in inputs]
+    independent = independent_input_thresholds(
+        int(np.median([len(run) for run in inputs])), INDEPENDENT_RUNS, _ROOT_SEED
+    )
 
-    peaks = parallel_map(calibration_run, [(seed, scale_k) for seed in range(CALIBRATION_RUNS)])
+    peaks = parallel_map(calibration_run, [(seed, noise) for seed in range(CALIBRATION_RUNS)])
     thresholds = {
         f"alpha_{alpha}": {
             name: float(np.quantile([p[name] for p in peaks], 1.0 - alpha, method="higher"))
@@ -210,10 +315,10 @@ def run_drift_study(parallel_map: Callable[..., list[Any]]) -> dict[str, Any]:
         for alpha in ALPHAS
     }
 
-    jobs = [(_NULL_TEST_STREAM, seed, thresholds, scale_k) for seed in range(NULL_TEST_RUNS)]
+    jobs = [(_NULL_TEST_STREAM, seed, thresholds, noise) for seed in range(NULL_TEST_RUNS)]
     for index in range(len(CASES)):
         stream = _FIRST_CASE_STREAM + index
-        jobs += [(stream, seed, thresholds, scale_k) for seed in range(RUNS_PER_CASE)]
+        jobs += [(stream, seed, thresholds, noise) for seed in range(RUNS_PER_CASE)]
     results = parallel_map(evaluation_run, jobs)
 
     null_runs = [r for r in results if r["stream"] == _NULL_TEST_STREAM]
@@ -240,7 +345,15 @@ def run_drift_study(parallel_map: Callable[..., list[Any]]) -> dict[str, Any]:
             "dropout_mean_bytes": LINE.dropout_mean_bytes,
         },
         "scale_runs": SCALE_RUNS,
-        "pooled_scale_k": scale_k,
+        "pooled_scale_k": noise.scale_k,
+        "ar_coefficient": noise.ar_coefficient,
+        "innovation_scale_k": noise.innovation_scale_k,
+        "uncompensated_scale_k": uncompensated_noise.scale_k,
+        "uncompensated_ar_coefficient": uncompensated_noise.ar_coefficient,
+        "median_abs_lag_coefficient_s": quantile([abs(run[2]) for run in scale_series], 0.5),
+        "cusum_input_lag1_autocorrelation": _lag_autocorrelation(inputs, 1),
+        "cusum_input_lag10_autocorrelation": _lag_autocorrelation(inputs, 10),
+        "independent_input_thresholds": independent,
         "median_longest_null_excursion_h": quantile(excursions, 0.5),
         "calibration_runs": CALIBRATION_RUNS,
         "thresholds": thresholds,

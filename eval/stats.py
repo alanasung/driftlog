@@ -23,3 +23,28 @@ def quantile(values: list[float], fraction: float) -> float:
     lower = math.floor(position)
     upper = math.ceil(position)
     return ordered[lower] + (ordered[upper] - ordered[lower]) * (position - lower)
+
+
+def quantile_exceedance_tail(
+    calibration_runs: int, alpha: float, test_runs: int, observed: int
+) -> float:
+    """P(at least `observed` of `test_runs` exceed a threshold set from calibration runs).
+
+    The threshold is the order statistic numpy's quantile(1 - alpha, method="higher") picks.
+    Whatever the statistic's distribution, the probability that a fresh run exceeds the r-th
+    smallest of n calibration values is Beta(n - r + 1, r), so the count of test exceedances is
+    beta-binomial. This is the spread a correctly calibrated detector shows on finite runs.
+    """
+    rank = math.ceil((1.0 - alpha) * (calibration_runs - 1)) + 1
+    a, b = calibration_runs - rank + 1, rank
+
+    def log_beta(x: float, y: float) -> float:
+        return math.lgamma(x) + math.lgamma(y) - math.lgamma(x + y)
+
+    total = 0.0
+    for k in range(observed, test_runs + 1):
+        log_choose = (
+            math.lgamma(test_runs + 1) - math.lgamma(k + 1) - math.lgamma(test_runs - k + 1)
+        )
+        total += math.exp(log_choose + log_beta(k + a, test_runs - k + b) - log_beta(a, b))
+    return total
