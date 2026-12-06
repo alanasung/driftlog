@@ -24,10 +24,11 @@ constexpr size_t kPhasesPerScan = 4;
 //
 // Each scan visits every input in a + - - + polarity sequence. The symmetric ordering
 // cancels any offset that changes linearly in time, which plain + - alternation does not.
+// If a humidity port is given, one humidity measurement follows the resistance conversions.
 class ScanEngine {
 public:
     ScanEngine(AdcPort& adc, ByteSink& sink, Clock& clock, const ScanConfig& config,
-               uint16_t boot_id);
+               uint16_t boot_id, HumidityPort* humidity = nullptr);
 
     // Returns false if the configuration cannot be encoded; nothing is emitted in that case.
     bool scan_once();
@@ -40,6 +41,7 @@ private:
     AdcPort& adc_;
     ByteSink& sink_;
     Clock& clock_;
+    HumidityPort* humidity_;
     ScanConfig config_;
     uint16_t boot_id_;
     uint32_t seq_ = 0;

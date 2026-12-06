@@ -1,5 +1,5 @@
-// Hardware seams of the firmware core. A target supplies these three interfaces;
-// nothing else in firmware/core knows what board it runs on.
+// Hardware seams of the firmware core. A target supplies these interfaces; nothing else in
+// firmware/core knows what board it runs on. HumidityPort is optional.
 #pragma once
 
 #include <cstddef>
@@ -14,6 +14,14 @@ public:
     virtual ~AdcPort() = default;
     // Blocks for one conversion of `input` with the excitation current set to `polarity`.
     virtual int32_t convert(uint8_t input, Polarity polarity) = 0;
+};
+
+class HumidityPort {
+public:
+    virtual ~HumidityPort() = default;
+    // Triggers one measurement and fills the six response bytes. Returns false if the
+    // sensor did not respond.
+    virtual bool measure(uint8_t (&response)[6]) = 0;
 };
 
 class ByteSink {

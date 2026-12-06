@@ -34,6 +34,7 @@ class FirmwareDescription:
     phases: int
     adc_rail: int
     min_reference_counts: int
+    humidity: bool
 
     def layout(self) -> ScanLayout:
         return ScanLayout(
@@ -41,6 +42,7 @@ class FirmwareDescription:
             inputs=self.sensor_count + 1,
             settle_discards=self.settle_discards,
             oversample=self.oversample,
+            humidity=self.humidity,
         )
 
 

@@ -5,13 +5,14 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass
 
-TELEMETRY_VERSION = 1
+TELEMETRY_VERSION = 2
 Q24_ONE = 1 << 24
 MAX_CHANNELS = 4
-MAX_WIRE_BYTES = 20 + 5 * MAX_CHANNELS + 2 + 2
+MAX_WIRE_BYTES = 20 + 5 * MAX_CHANNELS + 5 + 2 + 2
 
 _HEADER = struct.Struct("<BHIQiB")
 _CHANNEL = struct.Struct("<iB")
+_HUMIDITY = struct.Struct("<BHH")
 _CRC_BYTES = 2
 
 STATUS_OK = 0
@@ -84,12 +85,20 @@ class ChannelReading:
 
 
 @dataclass(frozen=True, slots=True)
+class HumidityReading:
+    status: int
+    temperature_ticks: int
+    humidity_ticks: int
+
+
+@dataclass(frozen=True, slots=True)
 class TelemetryFrame:
     boot_id: int
     seq: int
     t_us: int
     ref_mean_counts: int
     channels: tuple[ChannelReading, ...]
+    humidity: HumidityReading
 
 
 def parse_payload(payload: bytes) -> TelemetryFrame:
@@ -103,11 +112,13 @@ def parse_payload(payload: bytes) -> TelemetryFrame:
     version, boot_id, seq, t_us, ref_mean, count = _HEADER.unpack_from(body)
     if version != TELEMETRY_VERSION:
         raise VersionError(f"unsupported telemetry version {version}")
-    if count > MAX_CHANNELS or len(body) != _HEADER.size + count * _CHANNEL.size:
+    channels_end = _HEADER.size + count * _CHANNEL.size
+    if count > MAX_CHANNELS or len(body) != channels_end + _HUMIDITY.size:
         raise LengthError(f"{len(body)} body bytes do not match {count} channels")
 
     channels = tuple(
         ChannelReading(ratio / Q24_ONE, status)
-        for ratio, status in _CHANNEL.iter_unpack(body[_HEADER.size :])
+        for ratio, status in _CHANNEL.iter_unpack(body[_HEADER.size : channels_end])
     )
-    return TelemetryFrame(boot_id, seq, t_us, ref_mean, channels)
+    humidity = HumidityReading(*_HUMIDITY.unpack_from(body, channels_end))
+    return TelemetryFrame(boot_id, seq, t_us, ref_mean, channels, humidity)

@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS samples (
     temperature_1_k REAL,
     status_0 INTEGER NOT NULL,
     status_1 INTEGER NOT NULL,
+    relative_humidity_percent REAL,
+    air_temperature_k REAL,
+    humidity_status INTEGER NOT NULL,
     PRIMARY KEY (boot_id, seq)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS alarms (
@@ -33,7 +36,20 @@ CREATE TABLE IF NOT EXISTS link_stats (
 );
 """
 
-SampleRow = tuple[int, int, int, float | None, float | None, float | None, float | None, int, int]
+SampleRow = tuple[
+    int,
+    int,
+    int,
+    float | None,
+    float | None,
+    float | None,
+    float | None,
+    int,
+    int,
+    float | None,
+    float | None,
+    int,
+]
 
 
 class SampleStore:
@@ -68,8 +84,9 @@ class SampleStore:
     def flush(self) -> None:
         if self._pending:
             # OR IGNORE keeps a replayed capture from failing on rows it already stored.
+            placeholders = ", ".join("?" * len(self._pending[0]))
             self._connection.executemany(
-                "INSERT OR IGNORE INTO samples VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", self._pending
+                f"INSERT OR IGNORE INTO samples VALUES ({placeholders})", self._pending
             )
             self._connection.commit()
             self._pending.clear()

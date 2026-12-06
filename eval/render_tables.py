@@ -116,6 +116,38 @@ def detection_table(drift: dict[str, Any], alpha_key: str) -> str:
     )
 
 
+def humidity_section(humidity: dict[str, Any]) -> str:
+    low, high = humidity["rh_range_percent"]
+    rows = [
+        ["Reads", f"{humidity['reads']:,}"],
+        [
+            "No reply (injected / flagged)",
+            f"{humidity['injected_no_response']} / {humidity['flagged_no_response']}",
+        ],
+        [
+            "Single bit flipped (injected / flagged by CRC-8)",
+            f"{humidity['injected_bit_flips']} / {humidity['flagged_crc_error']}",
+        ],
+        ["Damaged reads passed as good", str(humidity["damaged_reads_passed_as_good"])],
+        ["Good reads flagged", str(humidity["good_reads_flagged"])],
+        [
+            "Largest per-run RH offset from truth",
+            f"{humidity['max_abs_rh_offset_percent']:.2f} %RH",
+        ],
+        ["Median RH scatter about that offset", f"{humidity['median_rh_noise_percent']:.3f} %RH"],
+        ["Median air temperature scatter", f"{humidity['median_air_noise_k'] * 1e3:.1f} mK"],
+        ["Relative humidity seen", f"{low:.1f} to {high:.1f} %RH"],
+    ]
+    return (
+        "### Humidity channel\n\n"
+        f"{humidity['runs']} runs of {humidity['run_hours']:.0f} h through the firmware, with "
+        f"replies lost at a rate of {humidity['no_response_rate']:g} and one bit flipped at "
+        f"{humidity['bit_flip_rate']:g} per read. Offsets and scatter are against the "
+        "simulated air, so they only confirm that the chain reproduces the assumed sensor "
+        "model.\n\n" + _table(["Quantity", "Value"], rows)
+    )
+
+
 def throughput_table(throughput: dict[str, Any]) -> str:
     labels = {
         "decode_only_pipe": "Firmware to decoder, pipe",
@@ -212,6 +244,7 @@ def render(results: dict[str, Any], results_dir: Path | None = None) -> str:
         "runs at the 5 % per-run false-alarm calibration. Delay is measured from the true onset. "
         "A miss counts as infinite delay, so \"not reached\" means at most half of the runs "
         "alarmed after onset.\n\n" + detection_table(drift, "alpha_0.05"),
+        humidity_section(results["humidity"]),
         "### Throughput\n\n"
         + throughput_table(throughput)
         + f"\n\nEach frame is {throughput['wire_bytes_per_frame']:.0f} bytes on the wire. "

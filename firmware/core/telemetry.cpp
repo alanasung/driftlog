@@ -48,6 +48,9 @@ size_t encode_frame(const TelemetryFrame& frame, uint8_t* output, size_t capacit
         writer.i32(frame.channels[i].ratio_q24);
         writer.u8(frame.channels[i].status);
     }
+    writer.u8(frame.humidity.status);
+    writer.u16(frame.humidity.temperature_ticks);
+    writer.u16(frame.humidity.humidity_ticks);
     writer.u16(crc16_ccitt(payload, writer.size()));
 
     const size_t encoded = cobs_encode(payload, writer.size(), output, capacity - 1);

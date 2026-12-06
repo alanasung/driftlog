@@ -1,7 +1,8 @@
 // Native target: runs the unmodified firmware core against a simulated ADC.
 //
-// stdin carries the stimulus, one record per scan: t_us:u64 then one i32 per conversion in
-// exactly the order the scan engine requests them. stdout carries the telemetry bytes.
+// stdin carries the stimulus, one record per scan: t_us:u64, then one i32 per conversion in
+// exactly the order the scan engine requests them, then the humidity sensor's reply as
+// responded:u8 and six raw response bytes. stdout carries the telemetry bytes.
 #include <unistd.h>
 
 #include <cerrno>
@@ -17,6 +18,7 @@ namespace {
 using driftlog::AdcPort;
 using driftlog::ByteSink;
 using driftlog::Clock;
+using driftlog::HumidityPort;
 using driftlog::Polarity;
 using driftlog::ScanConfig;
 using driftlog::ScanEngine;
@@ -93,6 +95,24 @@ private:
     StimulusReader& reader_;
 };
 
+class StimulusHumidity final : public HumidityPort {
+public:
+    explicit StimulusHumidity(StimulusReader& reader) : reader_(reader) {}
+
+    bool measure(uint8_t (&response)[6]) override {
+        uint8_t record[7];
+        if (!reader_.read_exact(record, sizeof record)) {
+            std::fprintf(stderr, "driftlog_sim: stimulus ended inside a scan\n");
+            std::exit(2);
+        }
+        std::memcpy(response, record + 1, sizeof response);
+        return record[0] != 0;
+    }
+
+private:
+    StimulusReader& reader_;
+};
+
 class StimulusClock final : public Clock {
 public:
     uint64_t now_us() override { return now_us_; }
@@ -123,7 +143,8 @@ public:
 void print_config(const ScanConfig& config) {
     std::printf(
         "{\"sensor_count\":%u,\"reference_input\":%u,\"settle_discards\":%u,"
-        "\"oversample\":%u,\"phases\":%zu,\"adc_rail\":%d,\"min_reference_counts\":%d}\n",
+        "\"oversample\":%u,\"phases\":%zu,\"adc_rail\":%d,\"min_reference_counts\":%d,"
+        "\"humidity\":true}\n",
         config.sensor_count, config.reference_input, config.settle_discards, config.oversample,
         driftlog::kPhasesPerScan, config.adc_rail, config.min_reference_counts);
 }
@@ -148,9 +169,10 @@ int main(int argc, char** argv) {
 
     StimulusReader reader;
     StimulusAdc adc(reader);
+    StimulusHumidity humidity(reader);
     StimulusClock clock;
     FileDescriptorSink sink;
-    ScanEngine engine(adc, sink, clock, config, boot_id);
+    ScanEngine engine(adc, sink, clock, config, boot_id, &humidity);
 
     uint8_t time_bytes[8];
     while (reader.read_exact(time_bytes, sizeof time_bytes)) {

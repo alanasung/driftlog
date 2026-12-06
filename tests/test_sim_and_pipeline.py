@@ -16,7 +16,7 @@ from driftlog.framing import STATUS_OK
 from driftlog.pipeline import Monitor
 from driftlog.sim.harness import describe_firmware, run_firmware, stream_firmware
 from driftlog.sim.line import LineConfig, impair
-from driftlog.sim.physics import ScanLayout, Scenario, simulate
+from driftlog.sim.physics import ScanLayout, Scenario, simulate, stimulus_dtype
 from driftlog.store import SampleStore
 
 
@@ -46,9 +46,7 @@ def test_excitation_scale_error_is_cancelled_by_the_ratio() -> None:
     run = simulate(Scenario(hours=0.5), 22)
     baseline = pt100_monitor().feed(run_firmware(run.stimulus))
 
-    layout = ScanLayout()
-    record = np.dtype([("t_us", "<u8"), ("codes", "<i4", (layout.conversions_per_scan,))])
-    scaled = np.frombuffer(run.stimulus, dtype=record).copy()
+    scaled = np.frombuffer(run.stimulus, dtype=stimulus_dtype(ScanLayout())).copy()
     scaled["codes"] = np.rint(scaled["codes"] * 0.9).astype(np.int32)
     perturbed = pt100_monitor().feed(run_firmware(scaled.tobytes()))
 
@@ -173,4 +171,5 @@ def test_monitor_reads_a_serial_device_node() -> None:
     os.close(fd)
     os.close(slave)
     os.close(master)
-    assert monitor.decoder.stats.frames_accepted == 1024 // 34
+    frame_bytes = len(wire) // Scenario(hours=0.5).scans
+    assert monitor.decoder.stats.frames_accepted == 1024 // frame_bytes

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from drift_study import run_drift_study
+from humidity_study import run_humidity_study
 from link_study import run_link_study
 from render_tables import update_readme
 from throughput_study import run_throughput_study
@@ -45,6 +46,10 @@ def main() -> int:
         timings["link_s"] = time.perf_counter() - mark
 
         mark = time.perf_counter()
+        humidity = run_humidity_study(parallel_map)
+        timings["humidity_s"] = time.perf_counter() - mark
+
+        mark = time.perf_counter()
         drift = run_drift_study(parallel_map)
         timings["drift_s"] = time.perf_counter() - mark
 
@@ -60,6 +65,7 @@ def main() -> int:
         "timings": timings,
         "throughput": throughput,
         "link": link,
+        "humidity": humidity,
         "drift": drift,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)

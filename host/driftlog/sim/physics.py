@@ -13,6 +13,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from driftlog.calibration import cvd_resistance
+from driftlog.humidity import CRC8_TABLE, MAGNUS_B, MAGNUS_C_DEGC
 from driftlog.pipeline import REFERENCE_RESISTOR_OHM
 
 FloatArray = NDArray[np.float64]
@@ -32,6 +33,17 @@ DISSIPATION_W_PER_K = 2.5e-3
 DISSIPATION_SPREAD = 0.10
 THERMAL_EMF_RMS_V = 2.0e-6
 
+# Humidity sensor in the room air. Noise and accuracy are typical SHT4x datasheet figures,
+# assumed rather than measured; the dew point model is invented for the simulation.
+DEW_POINT_C = 8.0
+DEW_POINT_WANDER_K = 0.8
+DEW_POINT_CORRELATION_S = 6.0 * 3600.0
+HUMIDITY_NOISE_RMS_PERCENT = 0.08
+HUMIDITY_OFFSET_PERCENT = 1.8
+AIR_NOISE_RMS_K = 0.04
+AIR_OFFSET_K = 0.2
+HUMIDITY_REPLY_BYTES = 7
+
 
 @dataclass(frozen=True, slots=True)
 class ScanLayout:
@@ -41,6 +53,7 @@ class ScanLayout:
     inputs: int = 3
     settle_discards: int = 1
     oversample: int = 4
+    humidity: bool = True
 
     @property
     def conversions_per_input(self) -> int:
@@ -63,6 +76,8 @@ class Scenario:
     step_k: float = 0.0
     common_mode_rate_k_per_h: float = 0.0
     onset_s: float = math.inf
+    humidity_no_response_rate: float = 1e-3
+    humidity_bit_flip_rate: float = 1e-3
 
     @property
     def scans(self) -> int:
@@ -75,6 +90,17 @@ class SimulatedRun:
     t_s: FloatArray
     true_temperature_c: FloatArray
     injected_drift_k: FloatArray
+    air: SimulatedAir | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SimulatedAir:
+    """What the humidity sensor was exposed to, and which of its replies were damaged."""
+
+    temperature_c: FloatArray
+    relative_humidity_percent: FloatArray
+    no_response: NDArray[np.bool_]
+    bit_flipped: NDArray[np.bool_]
 
 
 def _ou_process(
@@ -165,11 +191,85 @@ def simulate(
 
     codes = _adc_codes(resistances, excitation_a, n, dt, layout, rng)
 
-    record = np.dtype([("t_us", "<u8"), ("codes", "<i4", (layout.conversions_per_scan,))])
-    stimulus = np.empty(n, dtype=record)
+    stimulus = np.empty(n, dtype=stimulus_dtype(layout))
     stimulus["t_us"] = np.round(t_s * 1e6).astype(np.uint64)
     stimulus["codes"] = codes.reshape(n, -1)
-    return SimulatedRun(stimulus.tobytes(), t_s, sensor_c, drift_k)
+    air = None
+    if layout.humidity:
+        # Drawn after everything else, so the temperature channels do not depend on it.
+        air, replies = _humidity_replies(ambient_c, scenario, rng)
+        stimulus["humidity"] = replies
+    return SimulatedRun(stimulus.tobytes(), t_s, sensor_c, drift_k, air)
+
+
+def stimulus_dtype(layout: ScanLayout) -> np.dtype[np.void]:
+    """One stimulus record per scan, in the order the native firmware target reads it."""
+    fields: list[tuple[str, str, tuple[int, ...]]] = [
+        ("t_us", "<u8", ()),
+        ("codes", "<i4", (layout.conversions_per_scan,)),
+    ]
+    if layout.humidity:
+        fields.append(("humidity", "u1", (HUMIDITY_REPLY_BYTES,)))
+    return np.dtype(fields)
+
+
+def relative_humidity(celsius: FloatArray, dew_point_c: FloatArray) -> FloatArray:
+    """Magnus relation between air temperature, dew point and relative humidity."""
+    exponent = MAGNUS_B * dew_point_c / (MAGNUS_C_DEGC + dew_point_c) - MAGNUS_B * celsius / (
+        MAGNUS_C_DEGC + celsius
+    )
+    result: FloatArray = 100.0 * np.exp(exponent)
+    return result
+
+
+def _crc8(words: NDArray[np.uint8]) -> NDArray[np.uint8]:
+    """Sensirion CRC-8 of each row of two bytes."""
+    table = np.asarray(CRC8_TABLE, dtype=np.uint8)
+    crc = table[0xFF ^ words[:, 0]]
+    result: NDArray[np.uint8] = table[crc ^ words[:, 1]]
+    return result
+
+
+def _ticks(values: FloatArray, offset: float, span: float) -> NDArray[np.uint8]:
+    """Big-endian bytes of the 16-bit ticks the sensor reports for `values`."""
+    ticks = np.clip(np.rint((values + offset) / span * 65535.0), 0, 65535).astype(np.uint16)
+    return np.stack([ticks >> 8, ticks & 0xFF], axis=1).astype(np.uint8)
+
+
+def _humidity_replies(
+    ambient_c: FloatArray, scenario: Scenario, rng: np.random.Generator
+) -> tuple[SimulatedAir, NDArray[np.uint8]]:
+    """Replies of the humidity sensor, one per scan: responded:u8 then six SHT4x bytes."""
+    n = ambient_c.size
+    dt = scenario.scan_period_s
+    dew_point_c = DEW_POINT_C + _ou_process(
+        n, dt, DEW_POINT_CORRELATION_S, DEW_POINT_WANDER_K, rng
+    )
+    true_rh = relative_humidity(ambient_c, dew_point_c)
+
+    rh_offset = rng.uniform(-HUMIDITY_OFFSET_PERCENT, HUMIDITY_OFFSET_PERCENT)
+    t_offset = rng.uniform(-AIR_OFFSET_K, AIR_OFFSET_K)
+    read_rh = true_rh + rh_offset + rng.standard_normal(n) * HUMIDITY_NOISE_RMS_PERCENT
+    read_t = ambient_c + t_offset + rng.standard_normal(n) * AIR_NOISE_RMS_K
+
+    temperature_word = _ticks(read_t, 45.0, 175.0)
+    humidity_word = _ticks(read_rh, 6.0, 125.0)
+    replies = np.empty((n, HUMIDITY_REPLY_BYTES), dtype=np.uint8)
+    replies[:, 0] = 1
+    replies[:, 1:3] = temperature_word
+    replies[:, 3] = _crc8(temperature_word)
+    replies[:, 4:6] = humidity_word
+    replies[:, 6] = _crc8(humidity_word)
+
+    no_response = rng.random(n) < scenario.humidity_no_response_rate
+    replies[no_response, 0] = 0
+    bit_flipped = (rng.random(n) < scenario.humidity_bit_flip_rate) & ~no_response
+    bits = rng.integers(0, 48, size=n)
+    rows = np.flatnonzero(bit_flipped)
+    replies[rows, 1 + bits[rows] // 8] ^= (1 << (bits[rows] % 8)).astype(np.uint8)
+
+    air = SimulatedAir(ambient_c, true_rh, no_response, bit_flipped)
+    return air, replies
 
 
 def _adc_codes(

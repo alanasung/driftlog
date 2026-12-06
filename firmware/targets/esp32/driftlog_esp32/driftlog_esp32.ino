@@ -1,8 +1,10 @@
-// ESP32 target: an ADS124S08 24-bit ADC over SPI and an H-bridge that reverses the excitation
-// current. UNTESTED: never compiled by an ESP32 toolchain or run on hardware. Register values
-// must be checked against the ADS124S08 datasheet during bring-up.
+// ESP32 target: an ADS124S08 24-bit ADC over SPI, an H-bridge that reverses the excitation
+// current, and an SHT4x humidity sensor over I2C. UNTESTED: never compiled by an ESP32
+// toolchain or run on hardware. Register values, the SHT4x address and command, and its
+// measurement time must be checked against the datasheets during bring-up.
 #include <Arduino.h>
 #include <SPI.h>
+#include <Wire.h>
 
 #include "scan_engine.hpp"
 
@@ -86,6 +88,32 @@ private:
     }
 };
 
+constexpr uint8_t kSht4xAddress = 0x44;
+constexpr uint8_t kSht4xMeasureHighRepeatability = 0xFD;
+constexpr unsigned long kSht4xMeasureMs = 10;
+
+class Sht4x final : public driftlog::HumidityPort {
+public:
+    void begin() { Wire.begin(); }
+
+    bool measure(uint8_t (&response)[6]) override {
+        Wire.beginTransmission(kSht4xAddress);
+        Wire.write(kSht4xMeasureHighRepeatability);
+        if (Wire.endTransmission() != 0) {
+            return false;
+        }
+        delay(kSht4xMeasureMs);
+        if (Wire.requestFrom(kSht4xAddress, static_cast<uint8_t>(sizeof response)) !=
+            sizeof response) {
+            return false;
+        }
+        for (uint8_t& byte : response) {
+            byte = static_cast<uint8_t>(Wire.read());
+        }
+        return true;
+    }
+};
+
 class SerialSink final : public driftlog::ByteSink {
 public:
     void write(const uint8_t* data, size_t length) override { Serial.write(data, length); }
@@ -97,6 +125,7 @@ public:
 };
 
 Ads124s08 adc;
+Sht4x humidity;
 SerialSink sink;
 MonotonicClock monotonic_clock;
 driftlog::ScanEngine* engine = nullptr;
@@ -107,8 +136,10 @@ uint64_t next_scan_us = 0;
 void setup() {
     Serial.begin(115200);
     adc.begin();
+    humidity.begin();
     static driftlog::ScanEngine scan_engine(adc, sink, monotonic_clock, driftlog::ScanConfig{},
-                                            static_cast<uint16_t>(esp_random() & 0xFFFFU));
+                                            static_cast<uint16_t>(esp_random() & 0xFFFFU),
+                                            &humidity);
     engine = &scan_engine;
 }
 

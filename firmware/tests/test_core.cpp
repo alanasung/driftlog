@@ -7,6 +7,7 @@
 
 #include "cobs.hpp"
 #include "crc16.hpp"
+#include "humidity.hpp"
 #include "ratiometric.hpp"
 #include "scan_engine.hpp"
 #include "telemetry.hpp"
@@ -114,6 +115,7 @@ void test_frame_layout_and_crc() {
     frame.channel_count = 2;
     frame.channels[0] = {0x01000000, kStatusOk};
     frame.channels[1] = {-1, kStatusSaturated};
+    frame.humidity = {kHumidityOk, 0x6666, 0x8001};
 
     uint8_t wire[kMaxWireBytes];
     const size_t length = encode_frame(frame, wire, sizeof wire);
@@ -125,12 +127,16 @@ void test_frame_layout_and_crc() {
 
     const std::vector<uint8_t> decoded =
         cobs_decode(std::vector<uint8_t>(wire, wire + length - 1));
-    CHECK(decoded.size() == kHeaderBytes + 2 * kChannelBytes + kCrcBytes);
+    CHECK(decoded.size() == kHeaderBytes + 2 * kChannelBytes + kHumidityBytes + kCrcBytes);
     CHECK(decoded[0] == kTelemetryVersion);
     CHECK(decoded[1] == 0x34 && decoded[2] == 0x12);
     CHECK(decoded[3] == 0xEF && decoded[6] == 0xDE);
     CHECK(decoded[7] == 0x08 && decoded[14] == 0x01);
     CHECK(decoded[19] == 2);
+    const size_t humidity = kHeaderBytes + 2 * kChannelBytes;
+    CHECK(decoded[humidity] == kHumidityOk);
+    CHECK(decoded[humidity + 1] == 0x66 && decoded[humidity + 2] == 0x66);
+    CHECK(decoded[humidity + 3] == 0x01 && decoded[humidity + 4] == 0x80);
     const size_t body = decoded.size() - kCrcBytes;
     const uint16_t crc = crc16_ccitt(decoded.data(), body);
     CHECK(decoded[body] == (crc & 0xFF) && decoded[body + 1] == (crc >> 8));
@@ -143,6 +149,50 @@ void test_frame_rejects_bad_arguments() {
     CHECK(encode_frame(frame, wire, sizeof wire) == 0);
     frame.channel_count = 1;
     CHECK(encode_frame(frame, wire, kMaxWireBytes - 1) == 0);
+}
+
+void test_sensirion_crc_datasheet_vector() {
+    const uint8_t word[] = {0xBE, 0xEF};
+    CHECK(sensirion_crc8(word, sizeof word) == 0x92);
+}
+
+// Humidity sensor that replays one fixed response.
+class FakeHumidity final : public HumidityPort {
+public:
+    uint8_t response[6] = {0x66, 0x66, 0x00, 0x80, 0x01, 0x00};
+    bool responds = true;
+    int measurements = 0;
+
+    FakeHumidity() {
+        response[2] = sensirion_crc8(response, 2);
+        response[5] = sensirion_crc8(response + 3, 2);
+    }
+
+    bool measure(uint8_t (&out)[6]) override {
+        ++measurements;
+        std::memcpy(out, response, sizeof out);
+        return responds;
+    }
+};
+
+void test_humidity_reading_checks_both_words() {
+    FakeHumidity sensor;
+    HumidityReading reading = read_humidity(&sensor);
+    CHECK(reading.status == kHumidityOk);
+    CHECK(reading.temperature_ticks == 0x6666);
+    CHECK(reading.humidity_ticks == 0x8001);
+
+    for (size_t byte : {size_t{0}, size_t{2}, size_t{4}, size_t{5}}) {
+        FakeHumidity corrupted;
+        corrupted.response[byte] ^= 0x10;
+        reading = read_humidity(&corrupted);
+        CHECK(reading.status == kHumidityCrcError);
+        CHECK(reading.temperature_ticks == 0 && reading.humidity_ticks == 0);
+    }
+
+    sensor.responds = false;
+    CHECK(read_humidity(&sensor).status == kHumidityNoResponse);
+    CHECK(read_humidity(nullptr).status == kHumidityAbsent);
 }
 
 // ADC model that can apply an offset drifting linearly with conversion count.
@@ -198,6 +248,8 @@ struct DecodedFrame {
     uint32_t seq;
     int32_t ratio[2];
     uint8_t status[2];
+    uint8_t humidity_status;
+    uint16_t humidity_ticks;
 };
 
 int32_t read_i32(const std::vector<uint8_t>& bytes, size_t offset) {
@@ -208,10 +260,11 @@ int32_t read_i32(const std::vector<uint8_t>& bytes, size_t offset) {
     return static_cast<int32_t>(value);
 }
 
-DecodedFrame scan_and_decode(FakeAdc& adc, const ScanConfig& config = ScanConfig{}) {
+DecodedFrame scan_and_decode(FakeAdc& adc, const ScanConfig& config = ScanConfig{},
+                             HumidityPort* humidity = nullptr) {
     CaptureSink sink;
     FixedClock clock;
-    ScanEngine engine(adc, sink, clock, config, 7);
+    ScanEngine engine(adc, sink, clock, config, 7, humidity);
     CHECK(engine.scan_once());
     CHECK(!sink.bytes.empty() && sink.bytes.back() == 0);
     sink.bytes.pop_back();
@@ -222,6 +275,10 @@ DecodedFrame scan_and_decode(FakeAdc& adc, const ScanConfig& config = ScanConfig
     frame.status[0] = payload[kHeaderBytes + 4];
     frame.ratio[1] = read_i32(payload, kHeaderBytes + kChannelBytes);
     frame.status[1] = payload[kHeaderBytes + kChannelBytes + 4];
+    const size_t humidity_offset = kHeaderBytes + 2 * kChannelBytes;
+    frame.humidity_status = payload[humidity_offset];
+    frame.humidity_ticks =
+        static_cast<uint16_t>(payload[humidity_offset + 3] | (payload[humidity_offset + 4] << 8));
     return frame;
 }
 
@@ -314,6 +371,18 @@ void test_negative_ratio_rounds_symmetrically() {
     CHECK(compute_ratio(sensor, reference, 1).ratio_q24 == -negative);
 }
 
+void test_scan_reports_humidity_once_per_frame() {
+    FakeAdc adc;
+    FakeHumidity humidity;
+    const DecodedFrame frame = scan_and_decode(adc, ScanConfig{}, &humidity);
+    CHECK(humidity.measurements == 1);
+    CHECK(frame.humidity_status == kHumidityOk);
+    CHECK(frame.humidity_ticks == 0x8001);
+
+    FakeAdc plain_adc;
+    CHECK(scan_and_decode(plain_adc).humidity_status == kHumidityAbsent);
+}
+
 void test_sequence_increments_per_scan() {
     FakeAdc adc;
     CaptureSink sink;
@@ -335,6 +404,8 @@ int main() {
     test_cobs_rejects_small_buffer();
     test_frame_layout_and_crc();
     test_frame_rejects_bad_arguments();
+    test_sensirion_crc_datasheet_vector();
+    test_humidity_reading_checks_both_words();
     test_ratio_recovers_resistance_ratio();
     test_ratio_ignores_excitation_scale();
     test_reversal_cancels_constant_offset();
@@ -345,6 +416,7 @@ int main() {
     test_excitation_loss_is_flagged();
     test_ratio_overflow_is_flagged();
     test_negative_ratio_rounds_symmetrically();
+    test_scan_reports_humidity_once_per_frame();
     test_sequence_increments_per_scan();
     std::printf("firmware core: %d checks passed\n", checks_run);
     return 0;

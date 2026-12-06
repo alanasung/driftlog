@@ -8,6 +8,7 @@ from collections import deque
 from driftlog.calibration import KELVIN_OFFSET
 from driftlog.decoder import DecoderStats
 from driftlog.drift import CusumDetector
+from driftlog.humidity import dew_point_celsius
 from driftlog.pipeline import ProcessedSample
 
 _TREND_LEVELS = " .:-=+*#"
@@ -33,6 +34,17 @@ def trend_line(values: deque[float] | list[float]) -> str:
     return "".join(
         " " if math.isnan(v) else _TREND_LEVELS[round((v - low) / span * last) if span else 0]
         for v in values
+    )
+
+
+def _format_air(sample: ProcessedSample) -> str:
+    if math.isnan(sample.relative_humidity_percent):
+        return f"humidity fault (status {sample.frame.humidity.status})"
+    celsius = sample.air_temperature_k - KELVIN_OFFSET
+    dew_point = dew_point_celsius(celsius, sample.relative_humidity_percent)
+    return (
+        f"RH {sample.relative_humidity_percent:6.2f} %   T {celsius:7.2f} degC   "
+        f"dew point {dew_point:6.2f} degC"
     )
 
 
@@ -65,6 +77,7 @@ def render_panel(
         f"     {_format_celsius(sample.temperatures_k[0])}",
         f"reference     {_format_ohm(sample.resistances_ohm[1])}"
         f"     {_format_celsius(sample.temperatures_k[1])}",
+        f"air           {_format_air(sample)}",
         "",
         f"residual      {sample.residual_k * 1e3:8.2f} mK",
         f"trend         [{trend_line(trend):<{TREND_POINTS}}]",

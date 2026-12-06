@@ -38,10 +38,11 @@ def cobs_encode(data: bytes) -> bytes:
     return bytes(out)
 
 
-def payload(seq: int = 0, boot_id: int = 1, version: int = 1, channels: int = 2) -> bytes:
+def payload(seq: int = 0, boot_id: int = 1, version: int = 2, channels: int = 2) -> bytes:
     body = struct.pack("<BHIQiB", version, boot_id, seq, seq * 10_000_000, 5_000_000, channels)
     for index in range(channels):
         body += struct.pack("<iB", (1 << 23) + index, 0)
+    body += struct.pack("<BHH", 0, 0x6666, 0x8001)
     return body + crc16_ccitt(body).to_bytes(2, "little")
 
 
@@ -96,6 +97,19 @@ def test_ratio_is_scaled_from_q24() -> None:
     frame = parse_payload(payload(seq=3))
     assert frame.seq == 3
     assert frame.channels[0].ratio == 0.5
+
+
+def test_humidity_block_follows_the_channels() -> None:
+    frame = parse_payload(payload())
+    assert frame.humidity.status == 0
+    assert frame.humidity.temperature_ticks == 0x6666
+    assert frame.humidity.humidity_ticks == 0x8001
+
+
+def test_version_one_frames_are_rejected() -> None:
+    body = struct.pack("<BHIQiB", 1, 1, 0, 0, 5_000_000, 0)
+    with pytest.raises(VersionError):
+        parse_payload(body + crc16_ccitt(body).to_bytes(2, "little"))
 
 
 def test_decoder_result_does_not_depend_on_chunking() -> None:

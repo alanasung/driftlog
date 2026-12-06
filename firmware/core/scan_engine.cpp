@@ -9,8 +9,13 @@ constexpr Polarity kPhaseOrder[kPhasesPerScan] = {Polarity::Positive, Polarity::
 }  // namespace
 
 ScanEngine::ScanEngine(AdcPort& adc, ByteSink& sink, Clock& clock, const ScanConfig& config,
-                       uint16_t boot_id)
-    : adc_(adc), sink_(sink), clock_(clock), config_(config), boot_id_(boot_id) {}
+                       uint16_t boot_id, HumidityPort* humidity)
+    : adc_(adc),
+      sink_(sink),
+      clock_(clock),
+      humidity_(humidity),
+      config_(config),
+      boot_id_(boot_id) {}
 
 void ScanEngine::sample_input(uint8_t input, Polarity polarity,
                               ReversalAccumulator& accumulator) {
@@ -48,6 +53,7 @@ bool ScanEngine::scan_once() {
         frame.channels[input] = compute_ratio(sensors[input], reference, min_reference_sum);
     }
     frame.ref_mean_counts = static_cast<int32_t>(reference.signed_sum() / conversions);
+    frame.humidity = read_humidity(humidity_);
 
     uint8_t wire[kMaxWireBytes];
     const size_t length = encode_frame(frame, wire, sizeof wire);
