@@ -48,6 +48,8 @@ make demo   # live terminal readout of a simulated run with injected drift
 make eval   # all studies; rewrites results/results.json and the tables below
 ```
 
+GitHub Actions runs `make test` on `ubuntu-latest` and `macos-latest` for every push (`.github/workflows/test.yml`). `make eval` has only been run on macOS.
+
 `make eval` runs about 2,850 simulated 72 h runs through the compiled firmware. It took 491 s for the committed results on a machine shared with other jobs. Throughput and timings vary between runs; the link and drift results are fixed by their seeds.
 
 To read a real serial device: `PYTHONPATH=host .venv/bin/python -m driftlog monitor --device PATH`. This path has only been tested against a pty.
