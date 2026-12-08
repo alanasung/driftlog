@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+from calibration_study import run_calibration_study
 from drift_study import run_drift_study
 from humidity_study import run_humidity_study
 from link_study import run_link_study
@@ -34,6 +35,10 @@ def main() -> int:
     mark = time.perf_counter()
     throughput = run_throughput_study()
     timings["throughput_s"] = time.perf_counter() - mark
+
+    mark = time.perf_counter()
+    calibration = run_calibration_study()
+    timings["calibration_s"] = time.perf_counter() - mark
 
     context = multiprocessing.get_context("spawn")
     with context.Pool(args.workers) as pool:
@@ -66,6 +71,7 @@ def main() -> int:
         "throughput": throughput,
         "link": link,
         "humidity": humidity,
+        "calibration": calibration,
         "drift": drift,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)

@@ -7,33 +7,34 @@
     "python": "3.14.6"
   },
   "timings": {
-    "throughput_s": 6.026292083000044,
-    "link_s": 13.543904125000154,
-    "humidity_s": 1.0288105829995402,
-    "drift_s": 470.7167647920005,
-    "total_s": 491.45639945899984
+    "throughput_s": 11.345069332999628,
+    "calibration_s": 0.19166395899992494,
+    "link_s": 29.85603454199918,
+    "humidity_s": 1.9842539580004086,
+    "drift_s": 852.2150662499989,
+    "total_s": 895.8496956250001
   },
   "throughput": {
     "decode_only_pipe": {
       "repeats": 3,
       "frames_per_run": 50000,
-      "median_frames_per_s": 107856.95694565256,
-      "min_frames_per_s": 101755.85673334819,
-      "median_mbytes_per_s": 4.20642132088045
+      "median_frames_per_s": 54141.19697382397,
+      "min_frames_per_s": 51737.2707593187,
+      "median_mbytes_per_s": 2.111506681979135
     },
     "decode_only_pty": {
       "repeats": 3,
       "frames_per_run": 50000,
-      "median_frames_per_s": 74820.86019289678,
-      "min_frames_per_s": 70431.85582573751,
-      "median_mbytes_per_s": 2.9180135475229743
+      "median_frames_per_s": 45826.9309291427,
+      "min_frames_per_s": 45700.631264021256,
+      "median_mbytes_per_s": 1.7872503062365654
     },
     "full_pipeline_pipe": {
       "repeats": 3,
       "frames_per_run": 50000,
-      "median_frames_per_s": 62116.849065770235,
-      "min_frames_per_s": 60545.0721238696,
-      "median_mbytes_per_s": 2.4225571135650394
+      "median_frames_per_s": 29916.878949518483,
+      "min_frames_per_s": 29892.6718563537,
+      "median_mbytes_per_s": 1.1667582790312208
     },
     "wire_bytes_per_frame": 39.0,
     "computed_not_measured": {
@@ -282,6 +283,164 @@
       32.214312962539104,
       56.10231174181735
     ]
+  },
+  "calibration": {
+    "grid_points": 20001,
+    "ntc": {
+      "r_inf_ohm": 33.0,
+      "t0_k": 108.0,
+      "exponent": 0.5,
+      "range_k": [
+        4.0,
+        325.0
+      ],
+      "bands_k": [
+        [
+          4.0,
+          20.0
+        ],
+        [
+          20.0,
+          100.0
+        ],
+        [
+          100.0,
+          325.0
+        ]
+      ],
+      "rows": [
+        {
+          "data_format": 4,
+          "breakpoints": 25,
+          "quantized": true,
+          "max_abs_error_k_by_band": [
+            0.11970342063625594,
+            0.6239118783791753,
+            1.8733779062886242
+          ],
+          "max_relative_error": 0.006326186311569633,
+          "uncovered_grid_points": 2
+        },
+        {
+          "data_format": 4,
+          "breakpoints": 50,
+          "quantized": true,
+          "max_abs_error_k_by_band": [
+            0.029122134639639086,
+            0.14401683158146739,
+            0.47437014870683925
+          ],
+          "max_relative_error": 0.001536861370780935,
+          "uncovered_grid_points": 2
+        },
+        {
+          "data_format": 4,
+          "breakpoints": 100,
+          "quantized": true,
+          "max_abs_error_k_by_band": [
+            0.00699435703988982,
+            0.03822223350759657,
+            0.11990764485227601
+          ],
+          "max_relative_error": 0.0003928043628920396,
+          "uncovered_grid_points": 2
+        },
+        {
+          "data_format": 4,
+          "breakpoints": 200,
+          "quantized": true,
+          "max_abs_error_k_by_band": [
+            0.0018132217871347223,
+            0.009652397362984289,
+            0.03289180674528325
+          ],
+          "max_relative_error": 0.0001086744833109287,
+          "uncovered_grid_points": 2
+        },
+        {
+          "data_format": 4,
+          "breakpoints": 100,
+          "quantized": false,
+          "max_abs_error_k_by_band": [
+            0.00716255091607465,
+            0.03684189694978102,
+            0.11760043459463532
+          ],
+          "max_relative_error": 0.0003700054940973837,
+          "uncovered_grid_points": 0
+        },
+        {
+          "data_format": 3,
+          "breakpoints": 100,
+          "quantized": true,
+          "max_abs_error_k_by_band": [
+            0.012762537231918003,
+            0.04951143355373233,
+            0.13666113183035122
+          ],
+          "max_relative_error": 0.001003470146717985,
+          "uncovered_grid_points": 1
+        }
+      ]
+    },
+    "platinum": {
+      "range_k": [
+        75.0,
+        325.0
+      ],
+      "rows": [
+        {
+          "data_format": 3,
+          "breakpoints": 25,
+          "quantized": true,
+          "max_abs_error_k_by_band": [
+            0.010851994028655554
+          ],
+          "max_relative_error": 0.00013583608865032056,
+          "uncovered_grid_points": 1
+        },
+        {
+          "data_format": 3,
+          "breakpoints": 50,
+          "quantized": true,
+          "max_abs_error_k_by_band": [
+            0.0031229964288002066
+          ],
+          "max_relative_error": 3.830819271150539e-05,
+          "uncovered_grid_points": 1
+        },
+        {
+          "data_format": 3,
+          "breakpoints": 100,
+          "quantized": true,
+          "max_abs_error_k_by_band": [
+            0.0017650884496305252
+          ],
+          "max_relative_error": 1.8087611080013456e-05,
+          "uncovered_grid_points": 1
+        },
+        {
+          "data_format": 3,
+          "breakpoints": 200,
+          "quantized": true,
+          "max_abs_error_k_by_band": [
+            0.001626069407450359
+          ],
+          "max_relative_error": 1.4022099365658458e-05,
+          "uncovered_grid_points": 1
+        },
+        {
+          "data_format": 3,
+          "breakpoints": 200,
+          "quantized": false,
+          "max_abs_error_k_by_band": [
+            0.00016503060969341732
+          ],
+          "max_relative_error": 2.1822229380947745e-06,
+          "uncovered_grid_points": 0
+        }
+      ]
+    }
   },
   "drift": {
     "run_hours": 72.0,

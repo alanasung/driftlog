@@ -148,6 +148,49 @@ def humidity_section(humidity: dict[str, Any]) -> str:
     )
 
 
+def _mk(kelvin: float) -> str:
+    return f"{kelvin * 1e3:,.1f} mK"
+
+
+def _table_label(row: dict[str, Any]) -> str:
+    unit = "log10 ohm" if row["data_format"] == 4 else "ohm"
+    resolution = "" if row["quantized"] else ", unrounded"
+    return f"{row['breakpoints']} ({unit}{resolution})"
+
+
+def calibration_section(calibration: dict[str, Any]) -> str:
+    ntc = calibration["ntc"]
+    band_names = [f"{low:g} to {high:g} K" for low, high in ntc["bands_k"]]
+    ntc_rows = [
+        [_table_label(row)]
+        + [_mk(value) for value in row["max_abs_error_k_by_band"]]
+        + [f"{row['max_relative_error'] * 100.0:.3f} %"]
+        for row in ntc["rows"]
+    ]
+    platinum = calibration["platinum"]
+    low, high = platinum["range_k"]
+    pt_rows = [
+        [_table_label(row), _mk(row["max_abs_error_k_by_band"][0])] for row in platinum["rows"]
+    ]
+    uncovered = max(row["uncovered_grid_points"] for row in ntc["rows"] + platinum["rows"])
+    return (
+        "### Calibration tables\n\n"
+        "Synthetic sensors only, no genuine Lake Shore curve. Each table is interpolated "
+        "linearly in its sensor units, as Lake Shore instruments do, and compared with the "
+        f"closed-form curve it was sampled from at {calibration['grid_points']:,} temperatures. "
+        "Tables are rounded to the instrument setting resolution (0.00001 log10 ohm, 0.001 ohm, "
+        "six significant digits in kelvin) unless marked unrounded. Rounding narrows each table "
+        f"slightly, so up to {uncovered} grid points at its ends read as out of range.\n\n"
+        f"Synthetic NTC sensor, ln(R / {ntc['r_inf_ohm']:g} ohm) = "
+        f"({ntc['t0_k']:g} K / T)^{ntc['exponent']:g}, breakpoints evenly spaced in log T. "
+        "Largest error:\n\n"
+        + _table(["Breakpoints (units)", *band_names, "Relative"], ntc_rows)
+        + f"\n\nPt100 by Callendar-Van Dusen, {low:g} to {high:g} K, breakpoints evenly spaced "
+        "in T:\n\n"
+        + _table(["Breakpoints (units)", "Largest error"], pt_rows)
+    )
+
+
 def throughput_table(throughput: dict[str, Any]) -> str:
     labels = {
         "decode_only_pipe": "Firmware to decoder, pipe",
@@ -245,6 +288,7 @@ def render(results: dict[str, Any], results_dir: Path | None = None) -> str:
         "A miss counts as infinite delay, so \"not reached\" means at most half of the runs "
         "alarmed after onset.\n\n" + detection_table(drift, "alpha_0.05"),
         humidity_section(results["humidity"]),
+        calibration_section(results["calibration"]),
         "### Throughput\n\n"
         + throughput_table(throughput)
         + f"\n\nEach frame is {throughput['wire_bytes_per_frame']:.0f} bytes on the wire. "

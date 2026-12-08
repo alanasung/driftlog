@@ -1,6 +1,6 @@
 # driftlog
 
-A data acquisition stack for long unattended temperature and humidity runs. It samples resistive temperature sensors and a digital humidity sensor, moves the data over an unreliable serial link with full loss accounting, and watches for a temperature sensor slowly drifting away from a co-located reference.
+A data acquisition stack for long unattended cryogenic and environmental monitoring. It samples resistive temperature sensors and a digital humidity sensor, converts resistance with IEC 60751 or Lake Shore `.340` calibration curves, moves the data over an unreliable serial link with full loss accounting, shows it on a live local front panel, and watches for a temperature sensor slowly drifting away from a co-located reference.
 
 Everything here runs in simulation. No part of it has touched real hardware.
 
@@ -14,9 +14,10 @@ A thermometer that drifts by a few millikelvin per hour looks healthy on a live 
 |---|---|---|
 | Firmware core | `firmware/core` | Portable C++17 with no Arduino dependency. Ratiometric sampling against a reference resistor, with excitation reversed in a + - - + sequence. Reads an SHT4x-type humidity sensor and checks the CRC-8 on each of its data words. Frames use COBS, CRC-16, sequence numbers and timestamps. |
 | Targets | `firmware/targets` | `native` feeds the core simulated ADC codes. `esp32` is a thin ADS124S08 and SHT4x layer that has never been compiled for ESP32. |
-| Host | `host/driftlog` | Stream decoder with byte-level accounting, Callendar-Van Dusen and table calibrations, humidity and dew point conversion, drift detectors, SQLite logging, terminal readout. |
-| Simulator | `host/driftlog/sim` | Sensor physics and line faults, driving the compiled firmware over a pipe or pty. |
-| Evaluation | `eval` | Frame recovery, humidity fault flagging, throughput, detection delay and false alarms. |
+| Host | `host/driftlog` | Stream decoder with byte-level accounting, Callendar-Van Dusen and Lake Shore curve calibrations, humidity and dew point conversion, drift detectors, SQLite logging, terminal readout. |
+| Front panel | `host/driftlog/panel.py` | Local web panel served by the host: strip charts, current values, detector alarms, link health, logging switch. |
+| Simulator | `host/driftlog/sim` | Sensor physics and line faults, driving the compiled firmware over a pipe or pty. Synthetic cryogenic sensor curves with exact inverses. |
+| Evaluation | `eval` | Frame recovery, humidity fault flagging, calibration table error, throughput, detection delay and false alarms. |
 
 **Why a CUSUM.** Slow drift is a small, persistent shift, and a CUSUM accumulates small shifts that no single sample reveals. It runs on 6-minute block means of the residual `T_sensor - T_reference`, which cancels room temperature changes common to both sensors. All three detectors are calibrated to the same 5 % per-run false-alarm target on separate drift-free runs, so that delays can be compared.
 
@@ -24,6 +25,16 @@ A thermometer that drifts by a few millikelvin per hour looks healthy on a live 
 
 1. learn, per run during the first 12 h, an offset and a lag coefficient by regressing block means on the reference temperature's rate of change between consecutive blocks, and subtract both afterwards;
 2. (CUSUM only) subtract a fixed AR(1) prediction from each block deviation and accumulate the standardized prediction error. The AR(1) coefficient and the scales come from separate drift-free runs.
+
+**Lake Shore curves.** `host/driftlog/lakeshore.py` reads and writes the `.340` layout (header plus up to 200 breakpoints) for the resistive formats: 3 (ohm against kelvin) and 4 (log10 ohm against kelvin). It interpolates linearly in the curve's own sensor units, as Lake Shore documents for its instruments (Model 346 manual, section 4.1), so a format 4 curve is linear in log10 R between breakpoints. It enforces the documented ordering (sensor units increasing with point number, Model 336 manual, section 5.9.1) and returns NaN outside the curve instead of extrapolating. Callendar-Van Dusen is defined only down to 73.15 K, so below that a calibration curve is the only option.
+
+The synthetic sensors in `host/driftlog/sim/cryosensor.py` are not Lake Shore calibrations. The NTC one has the form ln(R / R_inf) = (T0 / T)^0.5, giving about 60 ohm at 300 K and 6 kohm at 4 K, roughly the span of a Cernox-type sensor but not its shape: it is much flatter near room temperature than a real one.
+
+**Front panel.** `make panel` replays a simulated 48 h run through the firmware, with 5 mK/h drift injected at 24 h, and serves a page at http://127.0.0.1:8765/. An acquisition thread feeds the decoder, detectors and optional SQLite log under one lock; the page polls `/api/state?since=N` every 500 ms for new points and draws them on canvases. It uses only the Python standard library and has no external scripts or styles. `--device PATH` reads a serial device instead.
+
+![Front panel during a simulated run, 32.8 h in, after both detectors alarmed on drift injected at 24 h](docs/panel.png)
+
+**Four-wire sensing and current reversal.** The measurement model assumes four-wire sensing, so lead resistance does not appear. The firmware's fixed 1 mA excitation suits a Pt100 but not a high-resistance NTC sensor: it would dissipate about 6 mW in 6 kohm. At microamp currents the warm end of an NTC curve gives very little signal: for the synthetic sensor at 300 K and 10 uA it is 0.60 mV, and an uncancelled 2 uV thermal EMF would read as 3.3 K (computed, not measured). That is the case the + - - + reversal exists for. Switchable excitation is not implemented.
 
 **Simulated physics.** Parameters were fixed before any detector results were examined:
 
@@ -45,19 +56,20 @@ Requires `clang++` or `g++`, `make` and `python3`. Python dependencies install i
 ```
 make test   # firmware unit tests with sanitizers, ESP32 stub check, pytest, ruff, mypy
 make demo   # live terminal readout of a simulated run with injected drift
+make panel  # live front panel at http://127.0.0.1:8765/ for the same kind of run
 make eval   # all studies; rewrites results/results.json and the tables below
 ```
 
 GitHub Actions runs `make test` on `ubuntu-latest` and `macos-latest` for every push (`.github/workflows/test.yml`). `make eval` has only been run on macOS.
 
-`make eval` runs about 2,850 simulated 72 h runs through the compiled firmware. It took 491 s for the committed results on a machine shared with other jobs. Throughput and timings vary between runs; the link and drift results are fixed by their seeds.
+`make eval` runs about 2,850 simulated 72 h runs through the compiled firmware. It took 896 s for the committed results on a machine shared with other jobs (1- and 5-minute load averages of 31 and 42 on 10 CPUs when checked once during the run), against 491 s for the previous results; throughput fell by about half for the same reason. Throughput and timings vary between runs; the link, drift, humidity and calibration results are fixed by their seeds and were unchanged by the rerun.
 
 To read a real serial device: `PYTHONPATH=host .venv/bin/python -m driftlog monitor --device PATH`. This path has only been tested against a pty.
 
 ## Results
 
 <!-- results:begin -->
-Generated by `make eval` on macOS-15.7.9-arm64-arm-64bit-Mach-O (10 CPUs) in 491 s.
+Generated by `make eval` on macOS-15.7.9-arm64-arm-64bit-Mach-O (10 CPUs) in 896 s.
 
 ### Frame recovery under line faults
 
@@ -125,13 +137,38 @@ Each cell covers 100 runs at the 5 % per-run false-alarm calibration. Delay is m
 | Median air temperature scatter | 40.0 mK |
 | Relative humidity seen | 32.2 to 56.1 %RH |
 
+### Calibration tables
+
+Synthetic sensors only, no genuine Lake Shore curve. Each table is interpolated linearly in its sensor units, as Lake Shore instruments do, and compared with the closed-form curve it was sampled from at 20,001 temperatures. Tables are rounded to the instrument setting resolution (0.00001 log10 ohm, 0.001 ohm, six significant digits in kelvin) unless marked unrounded. Rounding narrows each table slightly, so up to 2 grid points at its ends read as out of range.
+
+Synthetic NTC sensor, ln(R / 33 ohm) = (108 K / T)^0.5, breakpoints evenly spaced in log T. Largest error:
+
+| Breakpoints (units) | 4 to 20 K | 20 to 100 K | 100 to 325 K | Relative |
+|---|---|---|---|---|
+| 25 (log10 ohm) | 119.7 mK | 623.9 mK | 1,873.4 mK | 0.633 % |
+| 50 (log10 ohm) | 29.1 mK | 144.0 mK | 474.4 mK | 0.154 % |
+| 100 (log10 ohm) | 7.0 mK | 38.2 mK | 119.9 mK | 0.039 % |
+| 200 (log10 ohm) | 1.8 mK | 9.7 mK | 32.9 mK | 0.011 % |
+| 100 (log10 ohm, unrounded) | 7.2 mK | 36.8 mK | 117.6 mK | 0.037 % |
+| 100 (ohm) | 12.8 mK | 49.5 mK | 136.7 mK | 0.100 % |
+
+Pt100 by Callendar-Van Dusen, 75 to 325 K, breakpoints evenly spaced in T:
+
+| Breakpoints (units) | Largest error |
+|---|---|
+| 25 (ohm) | 10.9 mK |
+| 50 (ohm) | 3.1 mK |
+| 100 (ohm) | 1.8 mK |
+| 200 (ohm) | 1.6 mK |
+| 200 (ohm, unrounded) | 0.2 mK |
+
 ### Throughput
 
 | Path | Median frames/s | Slowest run frames/s | Median MB/s |
 |---|---|---|---|
-| Firmware to decoder, pipe | 107,857 | 101,756 | 4.21 |
-| Firmware to decoder, pty | 74,821 | 70,432 | 2.92 |
-| Full pipeline with SQLite, pipe | 62,117 | 60,545 | 2.42 |
+| Firmware to decoder, pipe | 54,141 | 51,737 | 2.11 |
+| Firmware to decoder, pty | 45,827 | 45,701 | 1.79 |
+| Full pipeline with SQLite, pipe | 29,917 | 29,893 | 1.17 |
 
 Each frame is 39 bytes on the wire. Computed, not measured: a 115200 baud UART carries at most 295 frames/s, and a scan of 60 conversions takes 3.0 s on a 20 samples/s ADC.
 
@@ -187,7 +224,8 @@ Results from 100 runs per fault:
 
 - **No hardware.** The ESP32 target was never cross-compiled, flashed or run. `make test` only type-checks it against hand-written stub headers, and its ADS124S08 register values are unverified.
 - **Simulated sensors only.** The detector results depend on the disturbance model above, and the thresholds would need recalibrating on a real installation. The simulator and the host share the same Callendar-Van Dusen equation, so calibration model error is not tested.
-- **No cryogenic validation.** The Pt100 is the only worked example. Table calibration and the `.340` curve parser have only been run on synthetic data, never on a genuine Lake Shore curve.
+- **No cryogenic validation.** The `.340` parser and interpolation have only been run on files this repository generates from synthetic curves, never on a genuine Lake Shore curve. No cryogenic sensor goes through the firmware, whose fixed 1 mA excitation and 312.5 mV range would not suit one. The calibration table study measures interpolation against a made-up curve, not against a real sensor.
+- **Front panel.** Viewed only in headless Chrome on macOS. It binds to localhost and has no authentication. The `--device` path has not been run against anything, not even a pty. It replays simulated time faster than real time, so it has not been left running for days.
 - **Humidity is checked only against its own model.** The sensor figures are typical datasheet values taken on trust, and the simulator and host share the tick and Magnus formulas. The SHT4x address, command and timing in the ESP32 layer are unverified. The detector does not use humidity, and humidity drift is not monitored.
 - **Two detector revisions.** Both earlier designs are shown above. The test seeds were replaced at each revision, but the simulator and the detectors were designed by the same author who evaluated them, and the lag regressor was chosen after studying the simulator's drift-free residual.
 - **The lag model is first order.** It assumes each sensor is a single time constant. A sensor with two thermal paths, or a lag that changes with airflow, would leave a residual the regression does not remove.
