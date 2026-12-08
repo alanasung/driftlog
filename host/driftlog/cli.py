@@ -10,13 +10,14 @@ import termios
 import time
 import tty
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
 from pathlib import Path
 
 import numpy as np
 
 from driftlog.calibration import CallendarVanDusen
-from driftlog.drift import CusumDetector
+from driftlog.drift import BlockThresholdDetector, CusumDetector
+from driftlog.panel import Acquisition, PanelDetector, PanelServer, PanelSource, serve
 from driftlog.pipeline import Monitor, ProcessedSample
 from driftlog.readout import TREND_POINTS, render_panel
 from driftlog.sim.harness import REPO_ROOT, describe_firmware, stream_firmware
@@ -26,6 +27,7 @@ from driftlog.store import SampleStore
 
 RESULTS_PATH = REPO_ROOT / "results" / "results.json"
 FALLBACK_CUSUM = (8.0, 2.5e-3, 0.0)
+FALLBACK_BLOCK = (4.0, 3.7e-3)
 _TREND_DECIMATION = 36
 _BAUD_CONSTANTS = {
     9600: termios.B9600,
@@ -47,6 +49,18 @@ def calibrated_cusum() -> tuple[float, float, float]:
         )
     except (OSError, KeyError, ValueError):
         return FALLBACK_CUSUM
+
+
+def calibrated_block_threshold() -> tuple[float, float]:
+    """Returns (threshold in scale units, scale in kelvin) from `make eval`, or fallbacks."""
+    try:
+        drift = json.loads(RESULTS_PATH.read_text())["drift"]
+        return (
+            float(drift["thresholds"]["alpha_0.05"]["block_threshold"]),
+            float(drift["pooled_scale_k"]),
+        )
+    except (OSError, KeyError, ValueError):
+        return FALLBACK_BLOCK
 
 
 def build_cusum(threshold: float) -> CusumDetector:
@@ -151,6 +165,53 @@ def run_monitor(args: argparse.Namespace) -> int:
     return 0
 
 
+def _serial_chunks(fd: int) -> Generator[bytes]:
+    try:
+        while chunk := os.read(fd, 4096):
+            yield chunk
+    finally:
+        os.close(fd)
+
+
+def run_panel(args: argparse.Namespace) -> int:
+    if args.device is None:
+        scenario = Scenario(
+            hours=args.hours, drift_rate_k_per_h=args.drift_mk_per_h * 1e-3,
+            onset_s=args.onset_hours * 3600.0,
+        )
+        run = simulate(scenario, args.seed, describe_firmware().layout())
+        source = PanelSource(
+            chunks=stream_firmware(run.stimulus, transport="pty"),
+            line=LineConfig(
+                bit_error_rate=args.ber, dropout_rate_per_byte=2e-5, dropout_mean_bytes=1200.0
+            ),
+            seed=args.seed + 1,
+            scans_per_second=args.scans_per_second,
+            simulated=True,
+        )
+        description = (
+            f"simulated {args.hours:g} h run, {args.drift_mk_per_h:g} mK/h drift injected at "
+            f"{args.onset_hours:g} h, replayed at {args.scans_per_second:g} scans/s"
+        )
+    else:
+        fd = open_serial(args.device, args.baud)
+        source = PanelSource(_serial_chunks(fd), LineConfig(), 0, None, simulated=False)
+        description = f"reading {args.device} at {args.baud} baud"
+
+    block_threshold, block_scale_k = calibrated_block_threshold()
+    detectors: dict[str, PanelDetector] = {
+        "CUSUM": build_cusum(args.cusum_h),
+        "Block threshold": BlockThresholdDetector(block_threshold, fixed_scale_k=block_scale_k),
+    }
+    monitor = Monitor([CallendarVanDusen(), CallendarVanDusen()])
+    acquisition = Acquisition(monitor, detectors, source, args.log_dir)
+    server = PanelServer(acquisition, args.host, args.port)
+    print(f"driftlog panel: {description}", flush=True)
+    print(f"open {server.url} (Ctrl-C to stop)", flush=True)
+    serve(server, acquisition)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="driftlog")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -172,6 +233,21 @@ def build_parser() -> argparse.ArgumentParser:
     monitor.add_argument("--cusum-h", type=float, default=calibrated_cusum()[0])
     monitor.add_argument("--db", type=Path, default=Path("driftlog.sqlite"))
     monitor.set_defaults(handler=run_monitor)
+
+    panel = commands.add_parser("panel", help="live front panel in a local web browser")
+    panel.add_argument("--device", help="read a serial device instead of the simulator")
+    panel.add_argument("--baud", type=int, choices=sorted(_BAUD_CONSTANTS), default=115200)
+    panel.add_argument("--hours", type=float, default=48.0)
+    panel.add_argument("--onset-hours", type=float, default=24.0)
+    panel.add_argument("--drift-mk-per-h", type=float, default=5.0)
+    panel.add_argument("--ber", type=float, default=1e-5)
+    panel.add_argument("--seed", type=int, default=1)
+    panel.add_argument("--scans-per-second", type=float, default=60.0)
+    panel.add_argument("--cusum-h", type=float, default=calibrated_cusum()[0])
+    panel.add_argument("--host", default="127.0.0.1")
+    panel.add_argument("--port", type=int, default=8765)
+    panel.add_argument("--log-dir", type=Path, default=REPO_ROOT / "build" / "panel")
+    panel.set_defaults(handler=run_panel)
     return parser
 
 

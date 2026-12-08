@@ -9,7 +9,7 @@ CXXFLAGS := -std=c++17 $(WARNINGS) -fno-exceptions -fno-rtti -Ifirmware/core
 CORE_SRC := $(wildcard firmware/core/*.cpp)
 CORE_HDR := $(wildcard firmware/core/*.hpp)
 
-.PHONY: all build test test-firmware test-python check-esp32-stubs lint eval demo clean
+.PHONY: all build test test-firmware test-python check-esp32-stubs lint eval demo panel clean
 
 all: build
 
@@ -52,6 +52,9 @@ eval: $(VENV)/.stamp build
 
 demo: $(VENV)/.stamp build
 	PYTHONPATH=host $(PY) -m driftlog demo
+
+panel: $(VENV)/.stamp build
+	PYTHONPATH=host $(PY) -m driftlog panel
 
 clean:
 	rm -rf $(BUILD) $(VENV)

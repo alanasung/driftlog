@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>driftlog front panel</title>
+<style>
+  body { margin: 0; background: #c9c9c9; font: 13px/1.3 "Helvetica Neue", Arial, sans-serif; color: #111; }
+  header { display: flex; align-items: center; gap: 16px; padding: 8px 14px; background: #a9a9a9;
+           border-bottom: 2px solid #7a7a7a; }
+  header h1 { font-size: 16px; margin: 0; }
+  #source { font-weight: bold; padding: 2px 8px; border: 1px solid #555; background: #f2e28a; }
+  #source.real { background: #b7e0b0; }
+  #status { margin-left: auto; font-family: Menlo, monospace; }
+  main { display: grid; grid-template-columns: 1fr 330px; gap: 12px; padding: 12px; }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .box { background: #dcdcdc; border: 2px outset #eee; padding: 8px; }
+  .box h2 { font-size: 12px; margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.04em; }
+  canvas { width: 100%; height: 300px; display: block; background: #0d0d0d; border: 2px inset #888; }
+  .legend span { margin-right: 10px; font-size: 12px; }
+  .legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 2px 4px; }
+  td.num { text-align: right; font-family: Menlo, monospace; background: #fff; border: 1px inset #999; }
+  td.unit { width: 44px; color: #333; }
+  .led { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1px solid #333;
+         vertical-align: middle; margin-right: 6px; background: #555; }
+  .led.armed { background: #2fd12f; } .led.training { background: #888; }
+  .led.alarm { background: #f22; box-shadow: 0 0 6px #f22; } .led.on { background: #2fd12f; }
+  .led.warn { background: #f2b600; }
+  .gauge { height: 8px; background: #fff; border: 1px inset #999; margin: 2px 0 8px; }
+  .gauge div { height: 100%; background: #3a6ed8; }
+  button { font: inherit; font-weight: bold; padding: 6px 12px; border: 2px outset #eee; background: #e6e6e6; }
+  button:active { border-style: inset; }
+  .small { font-size: 11px; color: #333; word-break: break-all; }
+  #error { color: #a00; font-weight: bold; }
+</style>
+</head>
+<body>
+<header>
+  <h1>driftlog</h1>
+  <span id="source">connecting</span>
+  <span id="error"></span>
+  <span id="status"></span>
+</header>
+<main>
+  <section class="charts">
+    <div class="box"><h2>Temperatures (degC)</h2><canvas id="chart-temp"></canvas>
+      <div class="legend" id="legend-temp"></div></div>
+    <div class="box"><h2>Residual, sensor minus reference (mK)</h2><canvas id="chart-residual"></canvas>
+      <div class="legend" id="legend-residual"></div></div>
+    <div class="box"><h2>Relative humidity (%RH)</h2><canvas id="chart-rh"></canvas>
+      <div class="legend" id="legend-rh"></div></div>
+    <div class="box"><h2>Air and dew point (degC)</h2><canvas id="chart-air"></canvas>
+      <div class="legend" id="legend-air"></div></div>
+  </section>
+  <aside>
+    <div class="box"><h2>Current values</h2><table id="values"></table></div>
+    <div class="box" style="margin-top:12px"><h2>Drift detectors</h2><div id="detectors"></div></div>
+    <div class="box" style="margin-top:12px"><h2>Link health</h2><table id="link"></table></div>
+    <div class="box" style="margin-top:12px"><h2>Logging</h2>
+      <p><span class="led" id="log-led"></span><button id="log-button">Start logging</button></p>
+      <div class="small" id="log-info">Not logging.</div></div>
+  </aside>
+</main>
+<script>
+"use strict";
+const MAX_POINTS = 3000;
+const CHARTS = [
+  { id: "temp", series: [["sensor_c", "Sensor", "#ffd23f"], ["reference_c", "Reference", "#3fd2ff"]] },
+  { id: "residual", series: [["residual_mk", "Residual", "#7cff5a"]] },
+  { id: "rh", series: [["rh_percent", "RH", "#ff7ce0"]] },
+  { id: "air", series: [["air_c", "Air", "#ffd23f"], ["dew_point_c", "Dew point", "#6aa8ff"]] },
+];
+const data = { t_h: [] };
+for (const chart of CHARTS) for (const [key] of chart.series) data[key] = [];
+let next = 0;
+let logging = false;
+
+for (const chart of CHARTS) {
+  document.getElementById("legend-" + chart.id).innerHTML = chart.series
+    .map(([, label, color]) => `<span><i style="background:${color}"></i>${label}</span>`).join("");
+}
+
+function fmt(value, digits) {
+  return value === null || value === undefined ? "fault" : value.toFixed(digits);
+}
+
+function niceStep(span, count) {
+  const raw = span / count;
+  const power = Math.pow(10, Math.floor(Math.log10(raw)));
+  const unit = [1, 2, 5, 10].find((m) => m * power >= raw);
+  return unit * power;
+}
+
+function drawChart(chart) {
+  const canvas = document.getElementById("chart-" + chart.id);
+  const ratio = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  canvas.width = width * ratio; canvas.height = height * ratio;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(ratio, ratio);
+  ctx.fillStyle = "#0d0d0d"; ctx.fillRect(0, 0, width, height);
+  const t = data.t_h;
+  if (t.length < 2) return;
+  let low = Infinity, high = -Infinity;
+  for (const [key] of chart.series) for (const v of data[key]) {
+    if (v !== null) { low = Math.min(low, v); high = Math.max(high, v); }
+  }
+  if (!isFinite(low)) return;
+  if (high - low < 1e-9) { low -= 0.5; high += 0.5; }
+  const pad = (high - low) * 0.08; low -= pad; high += pad;
+  const left = 52, right = 8, top = 8, bottom = 22;
+  const x0 = t[0], x1 = Math.max(t[t.length - 1], x0 + 1e-6);
+  const px = (x) => left + (x - x0) / (x1 - x0) * (width - left - right);
+  const py = (y) => top + (high - y) / (high - low) * (height - top - bottom);
+
+  ctx.strokeStyle = "#2c2c2c"; ctx.fillStyle = "#9a9a9a"; ctx.font = "10px Menlo, monospace";
+  ctx.lineWidth = 1;
+  const yStep = niceStep(high - low, 5);
+  for (let y = Math.ceil(low / yStep) * yStep; y <= high; y += yStep) {
+    ctx.beginPath(); ctx.moveTo(left, py(y)); ctx.lineTo(width - right, py(y)); ctx.stroke();
+    ctx.fillText(y.toFixed(Math.max(0, -Math.floor(Math.log10(yStep)))), 2, py(y) + 3);
+  }
+  const xStep = niceStep(x1 - x0, 6);
+  for (let x = Math.ceil(x0 / xStep) * xStep; x <= x1; x += xStep) {
+    ctx.beginPath(); ctx.moveTo(px(x), top); ctx.lineTo(px(x), height - bottom); ctx.stroke();
+    ctx.fillText(x.toFixed(xStep < 1 ? 1 : 0) + " h", px(x) - 12, height - 6);
+  }
+  for (const [key, , color] of chart.series) {
+    ctx.strokeStyle = color; ctx.lineWidth = 1.4; ctx.beginPath();
+    let drawing = false;
+    data[key].forEach((v, i) => {
+      if (v === null) { drawing = false; return; }
+      if (drawing) ctx.lineTo(px(t[i]), py(v)); else ctx.moveTo(px(t[i]), py(v));
+      drawing = true;
+    });
+    ctx.stroke();
+  }
+}
+
+function render(state) {
+  const source = document.getElementById("source");
+  source.textContent = state.simulated ? "SIMULATED INSTRUMENT" : "SERIAL DEVICE";
+  source.className = state.simulated ? "" : "real";
+  document.getElementById("error").textContent = state.error || "";
+  document.getElementById("status").textContent =
+    `${state.samples} samples${state.finished ? ", run complete" : ""}`;
+
+  document.getElementById("values").innerHTML = state.latest.map((v) =>
+    `<tr><td>${v.name}</td><td class="num">${fmt(v.value, v.digits)}</td><td class="unit">${v.unit}</td></tr>`
+  ).join("");
+
+  document.getElementById("detectors").innerHTML = state.detectors.map((d) => {
+    const fill = Math.min(100, d.statistic / d.threshold * 100);
+    let text = d.state;
+    if (d.state === "alarm") {
+      text = `ALARM at ${d.alarm_t_h.toFixed(1)} h` +
+        (d.onset_h === null ? "" : `, onset estimate ${d.onset_h.toFixed(1)} h`);
+    }
+    return `<div><span class="led ${d.state}"></span><b>${d.name}</b> ${text}</div>` +
+      `<div class="small">statistic ${d.statistic.toFixed(2)} of threshold ${d.threshold.toFixed(2)}</div>` +
+      `<div class="gauge"><div style="width:${fill}%"></div></div>`;
+  }).join("");
+
+  const link = state.link;
+  const lossClass = link.frames_missing > 0 ? "warn" : "on";
+  document.getElementById("link").innerHTML = [
+    ["Frames accepted", link.frames_accepted, ""],
+    ["Frames missing", link.frames_missing, `<span class="led ${lossClass}"></span>`],
+    ["Frame loss", link.loss_percent.toFixed(3) + " %", ""],
+    ["CRC rejects", link.crc_rejects, ""],
+    ["All corrupt segments", link.corrupt_segments, ""],
+    ["Bytes discarded", link.bytes_discarded, ""],
+    ["Firmware restarts", link.restarts, ""],
+  ].map(([name, value, led]) =>
+    `<tr><td>${led}${name}</td><td class="num">${value}</td></tr>`).join("");
+
+  renderLogging(state.logging);
+}
+
+function renderLogging(log) {
+  logging = log.enabled;
+  document.getElementById("log-led").className = "led" + (logging ? " on" : "");
+  document.getElementById("log-button").textContent = logging ? "Stop logging" : "Start logging";
+  document.getElementById("log-info").textContent = log.path === null ? "Not logging." :
+    `${logging ? "Writing" : "Stopped"}: ${log.rows} samples to ${log.path.split("/").pop()}`;
+}
+
+async function poll() {
+  try {
+    const response = await fetch(`/api/state?since=${next}`);
+    const state = await response.json();
+    for (const key of Object.keys(data)) {
+      data[key].push(...state.history[key]);
+      if (data[key].length > MAX_POINTS) data[key].splice(0, data[key].length - MAX_POINTS);
+    }
+    next = state.next;
+    render(state);
+    CHARTS.forEach(drawChart);
+  } catch (error) {
+    document.getElementById("error").textContent = "panel server not reachable";
+  }
+  setTimeout(poll, 500);
+}
+
+document.getElementById("log-button").addEventListener("click", async () => {
+  const response = await fetch("/api/logging", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled: !logging }),
+  });
+  renderLogging(await response.json());
+});
+
+poll();
+</script>
+</body>
+</html>

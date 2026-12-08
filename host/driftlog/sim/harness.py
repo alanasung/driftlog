@@ -8,7 +8,7 @@ import select
 import subprocess
 import threading
 import tty
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -66,7 +66,7 @@ def _feed_stimulus(process: subprocess.Popen[bytes], stimulus: bytes) -> None:
 
 def stream_firmware(
     stimulus: bytes, transport: Transport = "pipe", boot_id: int = 1
-) -> Iterator[bytes]:
+) -> Generator[bytes]:
     """Yields telemetry bytes as the firmware produces them."""
     command = [str(FIRMWARE_BINARY), "--boot-id", str(boot_id)]
     if transport == "pipe":

@@ -282,10 +282,15 @@ class BlockThresholdDetector:
         fixed_scale_k: float | None = None,
     ) -> None:
         self.threshold = threshold
+        self.statistic = 0.0
         self.max_statistic = 0.0
         self.alarm: Alarm | None = None
         self._fixed_scale_k = fixed_scale_k
         self._trainer = BlockTrainer(config or BlockConfig())
+
+    @property
+    def baseline(self) -> Baseline | None:
+        return self._trainer.baseline
 
     def update(
         self, t_s: float, residual_k: float, reference_temperature_k: float
@@ -296,7 +301,7 @@ class BlockThresholdDetector:
         assert self._trainer.baseline is not None
         scale = self._fixed_scale_k or self._trainer.baseline.sigma_long_run
         z = block.deviation_k / scale
-        statistic = abs(z)
+        statistic = self.statistic = abs(z)
         self.max_statistic = max(self.max_statistic, statistic)
         if self.alarm is None and statistic > self.threshold:
             self.alarm = Alarm(block.end_s, statistic, 1 if z > 0 else -1)

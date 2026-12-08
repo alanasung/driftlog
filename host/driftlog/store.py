@@ -55,8 +55,11 @@ SampleRow = tuple[
 class SampleStore:
     """Buffers samples and commits in batches, so a crash loses at most one batch."""
 
-    def __init__(self, path: Path | str, batch_size: int = 256) -> None:
-        self._connection = sqlite3.connect(path)
+    def __init__(
+        self, path: Path | str, batch_size: int = 256, check_same_thread: bool = True
+    ) -> None:
+        # Pass check_same_thread=False only when the caller serializes all access itself.
+        self._connection = sqlite3.connect(path, check_same_thread=check_same_thread)
         self._connection.execute("PRAGMA journal_mode=WAL")
         self._connection.execute("PRAGMA synchronous=NORMAL")
         self._connection.executescript(_SCHEMA)
